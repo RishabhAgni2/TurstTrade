@@ -10,7 +10,7 @@ import { ShoppingBag } from 'lucide-react';
 const OrdersPage = () => {
   const dispatch = useDispatch();
   const { orders, loading } = useSelector(s => s.orders);
-  useEffect(() => { dispatch(fetchMyOrders({ role: 'buyer', limit: 20 })); }, []);
+  useEffect(() => { dispatch(fetchMyOrders({ role: 'buyer', limit: 20 })); }, [dispatch]);
 
   if (loading) return <Loader text="Loading orders..." />;
 

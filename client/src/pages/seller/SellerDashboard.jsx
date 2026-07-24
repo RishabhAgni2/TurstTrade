@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useSelector } from 'react-redux';
-import { Package, ShoppingCart, Wallet, TrendingUp, Plus, ArrowRight, Star } from 'lucide-react';
-import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, BarChart, Bar } from 'recharts';
+import { ShoppingCart, Wallet, TrendingUp, Plus, ArrowRight, Star } from 'lucide-react';
+import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import api from '../../store/api/axios.js';
 import Loader from '../../components/common/Loader.jsx';
 import EscrowBadge from '../../components/common/EscrowBadge.jsx';
@@ -26,24 +26,38 @@ const SellerDashboard = () => {
   const [recentOrders, setRecentOrders] = useState([]);
   const [loading, setLoading] = useState(true);
 
+  const fetchDashboard = useCallback(async () => {
+    try {
+      const [ordersRes, walletRes] = await Promise.all([
+        api.get('/orders/my?role=seller&limit=5'),
+        api.get('/payments/wallet'),
+      ]);
+      setRecentOrders(ordersRes.data.data.orders);
+      setStats({
+        wallet:     walletRes.data.data.wallet.balance,
+        totalOrders: ordersRes.data.data.total,
+        rating:     user?.rating?.average || 0,
+        totalSales: user?.totalSales || 0,
+      });
+    } catch { setRecentOrders([]); }
+    finally { setLoading(false); }
+  }, [user]);
+
   useEffect(() => {
-    const fetchDashboard = async () => {
-      try {
-        const [ordersRes, walletRes] = await Promise.all([
-          api.get('/orders/my?role=seller&limit=5'),
-          api.get('/payments/wallet'),
-        ]);
-        setRecentOrders(ordersRes.data.data.orders);
-        setStats({
-          wallet:     walletRes.data.data.wallet.balance,
-          totalOrders: ordersRes.data.data.total,
-          rating:     user?.rating?.average || 0,
-          totalSales: user?.totalSales || 0,
-        });
-      } catch (_) {}
-      finally { setLoading(false); }
-    };
     fetchDashboard();
+  }, [fetchDashboard]);
+
+  useEffect(() => {
+    const handleOrderStatus = (event) => {
+      const { orderId, status } = event.detail || {};
+      if (!orderId || !status) return;
+      setRecentOrders(orders => orders.map(order => (
+        order._id === orderId ? { ...order, escrowStatus: status } : order
+      )));
+    };
+
+    window.addEventListener('trusttrade:order-status', handleOrderStatus);
+    return () => window.removeEventListener('trusttrade:order-status', handleOrderStatus);
   }, []);
 
   const chartData = [
