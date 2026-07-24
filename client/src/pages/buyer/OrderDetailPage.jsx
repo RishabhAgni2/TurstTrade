@@ -64,6 +64,7 @@ const OrderDetailPage = () => {
         reason: disputeReason,
         description: disputeDescription.trim(),
       });
+      if (data.data?.order) setOrder(data.data.order);
       toast.success(data.message || 'Dispute raised successfully.');
       setShowDisputeModal(false);
       setDisputeReason(disputeReasons[0]);

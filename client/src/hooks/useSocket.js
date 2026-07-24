@@ -27,6 +27,11 @@ export const useSocket = (user) => {
       dispatch(updateOrderStatus({ orderId: data.orderId, status: 'released' }));
     });
 
+    socket.on('DISPUTE_RESOLVED', (data) => {
+      dispatch(addNotification({ type: 'dispute', message: `Dispute resolved in favor of ${data.resolution}.`, data }));
+      dispatch(updateOrderStatus({ orderId: data.orderId, status: data.status }));
+    });
+
     socket.on('NEW_MESSAGE', ({ message }) => {
       dispatch(addMessage(message));
     });

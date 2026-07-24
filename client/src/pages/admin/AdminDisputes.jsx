@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { AlertTriangle, CheckCircle } from 'lucide-react';
 import api from '../../store/api/axios.js';
 import Loader from '../../components/common/Loader.jsx';
@@ -8,17 +8,19 @@ const AdminDisputes = () => {
   const [disputes, setDisputes] = useState([]);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
+  const fetchDisputes = useCallback(() => {
     api.get('/disputes').then(({ data }) => setDisputes(data.data?.disputes || []))
       .catch(() => setDisputes([])).finally(() => setLoading(false));
   }, []);
 
+  useEffect(() => { fetchDisputes(); }, [fetchDisputes]);
+
   const resolve = async (id, resolution) => {
     try {
       await api.patch(`/disputes/${id}/resolve`, { resolution });
-      setDisputes(d => d.map(x => x._id === id ? { ...x, status: `resolved_${resolution}` } : x));
       toast.success('Dispute resolved');
-    } catch { toast.error('Failed to resolve'); }
+      fetchDisputes();
+    } catch (err) { toast.error(err.response?.data?.message || 'Failed to resolve'); }
   };
 
   if (loading) return <Loader text="Loading disputes..." />;

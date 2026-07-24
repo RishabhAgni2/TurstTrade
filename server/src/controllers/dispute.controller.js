@@ -1,6 +1,7 @@
 import asyncHandler from 'express-async-handler';
 import Dispute from '../models/dispute.model.js';
 import Order from '../models/order.model.js';
+import User from '../models/user.model.js';
 import { successResponse, errorResponse } from '../utils/apiResponse.js';
 import { sendEmail } from '../utils/email.js';
 import { notifyUser } from '../sockets/index.js';
@@ -55,7 +56,7 @@ aiRiskScore = parseInt(text, 10) || 0;
   notifyUser(against.toString(), 'DISPUTE_RAISED', { disputeId: dispute._id, orderId });
   await sendEmail({ to: req.user.email, template: 'disputeRaised', data: dispute._id });
 
-  successResponse(res, 201, 'Dispute raised. Our team will review within 48 hours.', { dispute });
+  successResponse(res, 201, 'Dispute raised. Our team will review within 48 hours.', { dispute, order });
 });
 
 // @GET /api/disputes
@@ -73,15 +74,64 @@ export const getDisputes = asyncHandler(async (req, res) => {
 // @PATCH /api/disputes/:id/resolve (admin only)
 export const resolveDispute = asyncHandler(async (req, res) => {
   const { resolution, adminNotes } = req.body;
-  const dispute = await Dispute.findById(req.params.id).populate('order');
+  if (!['buyer', 'seller'].includes(resolution))
+    return errorResponse(res, 400, 'Invalid dispute resolution.');
+
+  const dispute = await Dispute.findById(req.params.id).populate({
+    path: 'order',
+    populate: [
+      { path: 'buyer', select: 'name email wallet' },
+      { path: 'seller', select: 'name email wallet totalSales' },
+    ],
+  });
   if (!dispute) return errorResponse(res, 404, 'Dispute not found.');
+  if (dispute.status !== 'open' && dispute.status !== 'under_review')
+    return errorResponse(res, 400, 'Dispute already resolved.');
+
+  const order = dispute.order;
+  if (!order) return errorResponse(res, 404, 'Order not found.');
+  if (order.escrowStatus !== 'disputed')
+    return errorResponse(res, 400, `Cannot resolve order in status: ${order.escrowStatus}`);
 
   dispute.status    = `resolved_${resolution}`;
   dispute.resolvedBy = req.user._id;
   dispute.resolvedAt = new Date();
   dispute.resolution = resolution;
   dispute.adminNotes = adminNotes;
+
+  if (resolution === 'buyer') {
+    const buyer = await User.findById(order.buyer._id);
+    buyer.wallet.balance += order.amount;
+    await buyer.save();
+
+    order.escrowStatus = 'refunded';
+    order.timeline.push(
+      { status: 'refunded', message: 'Dispute resolved in favor of Buyer' },
+      { status: 'refunded', message: 'Buyer refunded.' }
+    );
+
+    notifyUser(order.buyer._id.toString(), 'DISPUTE_RESOLVED', { orderId: order._id, resolution, status: 'refunded', amount: order.amount });
+    notifyUser(order.seller._id.toString(), 'DISPUTE_RESOLVED', { orderId: order._id, resolution, status: 'refunded' });
+  } else {
+    const seller = await User.findById(order.seller._id);
+    seller.wallet.balance += order.sellerAmount;
+    seller.totalSales = (seller.totalSales || 0) + 1;
+    await seller.save();
+
+    order.escrowStatus = 'released';
+    order.fundsReleasedAt = new Date();
+    order.timeline.push(
+      { status: 'released', message: 'Dispute resolved in favor of Seller' },
+      { status: 'released', message: 'Funds released to seller.' }
+    );
+
+    notifyUser(order.buyer._id.toString(), 'DISPUTE_RESOLVED', { orderId: order._id, resolution, status: 'released' });
+    notifyUser(order.seller._id.toString(), 'FUNDS_RELEASED', { orderId: order._id, status: 'released', amount: order.sellerAmount });
+    await sendEmail({ to: order.seller.email, template: 'fundsReleased', data: order.sellerAmount });
+  }
+
+  await order.save();
   await dispute.save();
 
-  successResponse(res, 200, 'Dispute resolved.', { dispute });
+  successResponse(res, 200, 'Dispute resolved.', { dispute, order });
 });
