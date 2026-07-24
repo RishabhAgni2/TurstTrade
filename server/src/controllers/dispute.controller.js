@@ -53,7 +53,7 @@ aiRiskScore = parseInt(text, 10) || 0;
   order.timeline.push({ status: 'disputed', message: `Dispute raised: ${reason}` });
   await order.save();
 
-  notifyUser(against.toString(), 'DISPUTE_RAISED', { disputeId: dispute._id, orderId });
+  notifyUser(against.toString(), 'DISPUTE_RAISED', { disputeId: dispute._id, orderId, status: 'disputed' });
   await sendEmail({ to: req.user.email, template: 'disputeRaised', data: dispute._id });
 
   successResponse(res, 201, 'Dispute raised. Our team will review within 48 hours.', { dispute, order });
@@ -107,7 +107,7 @@ export const resolveDispute = asyncHandler(async (req, res) => {
     order.escrowStatus = 'refunded';
     order.timeline.push(
       { status: 'refunded', message: 'Dispute resolved in favor of Buyer' },
-      { status: 'refunded', message: 'Buyer refunded.' }
+      { status: 'refunded', message: 'Buyer Refunded' }
     );
 
     notifyUser(order.buyer._id.toString(), 'DISPUTE_RESOLVED', { orderId: order._id, resolution, status: 'refunded', amount: order.amount });
@@ -122,11 +122,11 @@ export const resolveDispute = asyncHandler(async (req, res) => {
     order.fundsReleasedAt = new Date();
     order.timeline.push(
       { status: 'released', message: 'Dispute resolved in favor of Seller' },
-      { status: 'released', message: 'Funds released to seller.' }
+      { status: 'released', message: 'Funds released to Seller' }
     );
 
     notifyUser(order.buyer._id.toString(), 'DISPUTE_RESOLVED', { orderId: order._id, resolution, status: 'released' });
-    notifyUser(order.seller._id.toString(), 'FUNDS_RELEASED', { orderId: order._id, status: 'released', amount: order.sellerAmount });
+    notifyUser(order.seller._id.toString(), 'DISPUTE_RESOLVED', { orderId: order._id, resolution, status: 'released', amount: order.sellerAmount });
     await sendEmail({ to: order.seller.email, template: 'fundsReleased', data: order.sellerAmount });
   }
 

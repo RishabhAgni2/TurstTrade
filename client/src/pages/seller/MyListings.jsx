@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Plus, Eye, Edit, Trash2, Package } from 'lucide-react';
+import { Plus, Eye, Trash2, Package } from 'lucide-react';
 import api from '../../store/api/axios.js';
 import Loader from '../../components/common/Loader.jsx';
 import EmptyState from '../../components/common/EmptyState.jsx';
@@ -21,7 +21,7 @@ const MyListings = () => {
     try {
       const { data } = await api.get('/products?seller=me&limit=20');
       setProducts(data.data.products);
-    } catch (_) {} finally { setLoading(false); }
+    } catch { setProducts([]); } finally { setLoading(false); }
   };
 
   useEffect(() => { fetchListings(); }, []);
@@ -83,7 +83,6 @@ const MyListings = () => {
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-2">
                       <Link to={`/products/${p._id}`} className="p-1.5 text-gray-400 hover:text-indigo-600 transition"><Eye className="w-4 h-4" /></Link>
-                      <button className="p-1.5 text-gray-400 hover:text-yellow-600 transition"><Edit className="w-4 h-4" /></button>
                       <button onClick={() => handleDelete(p._id)} className="p-1.5 text-gray-400 hover:text-red-500 transition"><Trash2 className="w-4 h-4" /></button>
                     </div>
                   </td>

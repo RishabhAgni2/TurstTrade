@@ -24,6 +24,7 @@ const orderSlice = createSlice({
     updateOrderStatus: (s, a) => {
       const idx = s.orders.findIndex(o => o._id === a.payload.orderId);
       if (idx !== -1) s.orders[idx].escrowStatus = a.payload.status;
+      if (s.currentOrder?._id === a.payload.orderId) s.currentOrder.escrowStatus = a.payload.status;
     },
   },
   extraReducers: (b) => {

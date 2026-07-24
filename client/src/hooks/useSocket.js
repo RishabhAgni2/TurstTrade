@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { io } from 'socket.io-client';
 import { useDispatch } from 'react-redux';
 import { addNotification } from '../store/slices/ui.slice.js';
@@ -10,6 +10,10 @@ export const useSocket = (user) => {
   const socketRef = useRef(null);
   const dispatch  = useDispatch();
 
+  const emitOrderStatus = useCallback((data) => {
+    window.dispatchEvent(new CustomEvent('trusttrade:order-status', { detail: data }));
+  }, []);
+
   useEffect(() => {
     if (!user) return;
     const token = localStorage.getItem('accessToken');
@@ -20,16 +24,25 @@ export const useSocket = (user) => {
     socket.on('ORDER_FUNDED', (data) => {
       dispatch(addNotification({ type: 'order', message: 'Payment received! Escrow funded.', data }));
       dispatch(updateOrderStatus({ orderId: data.orderId, status: 'funded' }));
+      emitOrderStatus(data);
     });
 
     socket.on('FUNDS_RELEASED', (data) => {
       dispatch(addNotification({ type: 'payment', message: `₹${data.amount} released to your wallet!`, data }));
       dispatch(updateOrderStatus({ orderId: data.orderId, status: 'released' }));
+      emitOrderStatus(data);
+    });
+
+    socket.on('DISPUTE_RAISED', (data) => {
+      dispatch(addNotification({ type: 'dispute', message: 'Dispute raised for this order.', data }));
+      dispatch(updateOrderStatus({ orderId: data.orderId, status: 'disputed' }));
+      emitOrderStatus(data);
     });
 
     socket.on('DISPUTE_RESOLVED', (data) => {
       dispatch(addNotification({ type: 'dispute', message: `Dispute resolved in favor of ${data.resolution}.`, data }));
       dispatch(updateOrderStatus({ orderId: data.orderId, status: data.status }));
+      emitOrderStatus(data);
     });
 
     socket.on('NEW_MESSAGE', ({ message }) => {
@@ -39,7 +52,7 @@ export const useSocket = (user) => {
     socket.on('connect_error', (err) => console.error('Socket error:', err.message));
 
     return () => { socket.disconnect(); };
-  }, [user, dispatch]);
+  }, [user, dispatch, emitOrderStatus]);
 
   return socketRef;
 };

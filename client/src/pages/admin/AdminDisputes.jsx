@@ -7,6 +7,7 @@ import toast from 'react-hot-toast';
 const AdminDisputes = () => {
   const [disputes, setDisputes] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [resolvingId, setResolvingId] = useState(null);
 
   const fetchDisputes = useCallback(() => {
     api.get('/disputes').then(({ data }) => setDisputes(data.data?.disputes || []))
@@ -16,11 +17,13 @@ const AdminDisputes = () => {
   useEffect(() => { fetchDisputes(); }, [fetchDisputes]);
 
   const resolve = async (id, resolution) => {
+    setResolvingId(id);
     try {
       await api.patch(`/disputes/${id}/resolve`, { resolution });
       toast.success('Dispute resolved');
       fetchDisputes();
     } catch (err) { toast.error(err.response?.data?.message || 'Failed to resolve'); }
+    finally { setResolvingId(null); }
   };
 
   if (loading) return <Loader text="Loading disputes..." />;
@@ -56,12 +59,12 @@ const AdminDisputes = () => {
                 </div>
                 {d.status === 'open' && (
                   <div className="flex gap-2 flex-shrink-0">
-                    <button onClick={() => resolve(d._id, 'buyer')}
-                      className="flex items-center gap-1 text-xs bg-blue-50 text-blue-700 px-3 py-1.5 rounded-lg hover:bg-blue-100 transition">
+                    <button onClick={() => resolve(d._id, 'buyer')} disabled={resolvingId === d._id}
+                      className="flex items-center gap-1 text-xs bg-blue-50 text-blue-700 px-3 py-1.5 rounded-lg hover:bg-blue-100 transition disabled:opacity-50">
                       <CheckCircle className="w-3 h-3" /> Favor Buyer
                     </button>
-                    <button onClick={() => resolve(d._id, 'seller')}
-                      className="flex items-center gap-1 text-xs bg-green-50 text-green-700 px-3 py-1.5 rounded-lg hover:bg-green-100 transition">
+                    <button onClick={() => resolve(d._id, 'seller')} disabled={resolvingId === d._id}
+                      className="flex items-center gap-1 text-xs bg-green-50 text-green-700 px-3 py-1.5 rounded-lg hover:bg-green-100 transition disabled:opacity-50">
                       <CheckCircle className="w-3 h-3" /> Favor Seller
                     </button>
                   </div>

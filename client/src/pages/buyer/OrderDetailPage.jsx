@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { CheckCircle, Clock, Truck, AlertTriangle, DollarSign } from 'lucide-react';
 import api from '../../store/api/axios.js';
@@ -32,15 +32,24 @@ const OrderDetailPage = () => {
   const [disputeLoading, setDisputeLoading] = useState(false);
   const { initiatePayment, confirmDelivery, loading: paymentLoading } = usePayment();
 
-  const fetchOrder = async () => {
+  const fetchOrder = useCallback(async () => {
     try {
       const { data } = await api.get(`/orders/${id}`);
       setOrder(data.data.order);
     } catch { toast.error('Failed to load order'); }
     finally { setLoading(false); }
-  };
+  }, [id]);
 
-  useEffect(() => { fetchOrder(); }, [id]);
+  useEffect(() => { fetchOrder(); }, [fetchOrder]);
+
+  useEffect(() => {
+    const handleOrderStatus = (event) => {
+      if (event.detail?.orderId === id) fetchOrder();
+    };
+
+    window.addEventListener('trusttrade:order-status', handleOrderStatus);
+    return () => window.removeEventListener('trusttrade:order-status', handleOrderStatus);
+  }, [fetchOrder, id]);
 
   const closeDisputeModal = () => {
     if (disputeLoading) return;
@@ -65,14 +74,14 @@ const OrderDetailPage = () => {
         description: disputeDescription.trim(),
       });
       if (data.data?.order) setOrder(data.data.order);
-      toast.success(data.message || 'Dispute raised successfully.');
       setShowDisputeModal(false);
       setDisputeReason(disputeReasons[0]);
       setDisputeDescription('');
-      await fetchOrder();
+      setDisputeLoading(false);
+      toast.success(data.message || 'Dispute raised successfully.');
+      fetchOrder();
     } catch (err) {
       toast.error(err.response?.data?.message || 'Failed to raise dispute.');
-    } finally {
       setDisputeLoading(false);
     }
   };
