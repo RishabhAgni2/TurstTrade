@@ -14,10 +14,22 @@ const steps = [
   { key: 'released',  icon: CheckCircle,  label: 'Funds Released' },
 ];
 
+const disputeReasons = [
+  'Product Damaged',
+  'Wrong Product',
+  'Seller Not Responding',
+  'Payment Issue',
+  'Other',
+];
+
 const OrderDetailPage = () => {
   const { id } = useParams();
   const [order, setOrder] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [showDisputeModal, setShowDisputeModal] = useState(false);
+  const [disputeReason, setDisputeReason] = useState(disputeReasons[0]);
+  const [disputeDescription, setDisputeDescription] = useState('');
+  const [disputeLoading, setDisputeLoading] = useState(false);
   const { initiatePayment, confirmDelivery, loading: paymentLoading } = usePayment();
 
   const fetchOrder = async () => {
@@ -29,6 +41,40 @@ const OrderDetailPage = () => {
   };
 
   useEffect(() => { fetchOrder(); }, [id]);
+
+  const closeDisputeModal = () => {
+    if (disputeLoading) return;
+    setShowDisputeModal(false);
+    setDisputeReason(disputeReasons[0]);
+    setDisputeDescription('');
+  };
+
+  const submitDispute = async (e) => {
+    e.preventDefault();
+
+    if (disputeDescription.trim().length < 10) {
+      toast.error('Please enter at least 10 characters in the description.');
+      return;
+    }
+
+    setDisputeLoading(true);
+    try {
+      const { data } = await api.post('/disputes', {
+        orderId: order._id,
+        reason: disputeReason,
+        description: disputeDescription.trim(),
+      });
+      toast.success(data.message || 'Dispute raised successfully.');
+      setShowDisputeModal(false);
+      setDisputeReason(disputeReasons[0]);
+      setDisputeDescription('');
+      await fetchOrder();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to raise dispute.');
+    } finally {
+      setDisputeLoading(false);
+    }
+  };
 
   if (loading) return <Loader text="Loading order..." />;
   if (!order)  return <div className="text-center py-12 text-gray-400">Order not found</div>;
@@ -96,7 +142,7 @@ const OrderDetailPage = () => {
           </button>
         )}
         {order.escrowStatus === 'funded' && (
-          <button className="w-full border border-red-200 text-red-600 py-3 rounded-lg font-medium hover:bg-red-50 transition">
+          <button onClick={() => setShowDisputeModal(true)} className="w-full border border-red-200 text-red-600 py-3 rounded-lg font-medium hover:bg-red-50 transition">
             ⚠️ Raise a Dispute
           </button>
         )}
@@ -106,6 +152,74 @@ const OrderDetailPage = () => {
           </div>
         )}
       </div>
+
+      {showDisputeModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
+          <div className="w-full max-w-md bg-white border border-gray-200 rounded-xl p-6 shadow-xl">
+            <div className="flex items-start justify-between gap-4 mb-4">
+              <div>
+                <h2 className="text-lg font-semibold text-gray-900">Raise a Dispute</h2>
+                <p className="text-sm text-gray-500 mt-1">Order #{order._id}</p>
+              </div>
+              <AlertTriangle className="w-5 h-5 text-red-500 flex-shrink-0" />
+            </div>
+
+            <form onSubmit={submitDispute} className="space-y-4">
+              <div>
+                <label htmlFor="dispute-reason" className="block text-sm font-medium text-gray-700 mb-1">
+                  Reason
+                </label>
+                <select
+                  id="dispute-reason"
+                  value={disputeReason}
+                  onChange={(e) => setDisputeReason(e.target.value)}
+                  disabled={disputeLoading}
+                  className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm text-gray-800 focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:bg-gray-50"
+                >
+                  {disputeReasons.map(reason => (
+                    <option key={reason} value={reason}>{reason}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label htmlFor="dispute-description" className="block text-sm font-medium text-gray-700 mb-1">
+                  Description
+                </label>
+                <textarea
+                  id="dispute-description"
+                  value={disputeDescription}
+                  onChange={(e) => setDisputeDescription(e.target.value)}
+                  required
+                  minLength={10}
+                  rows={5}
+                  disabled={disputeLoading}
+                  className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm text-gray-800 resize-none focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:bg-gray-50"
+                  placeholder="Describe the issue with this order"
+                />
+              </div>
+
+              <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={closeDisputeModal}
+                  disabled={disputeLoading}
+                  className="px-4 py-2 border border-gray-200 text-gray-700 rounded-lg font-medium hover:bg-gray-50 transition disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={disputeLoading}
+                  className="px-4 py-2 bg-red-600 text-white rounded-lg font-semibold hover:bg-red-700 transition disabled:opacity-50"
+                >
+                  {disputeLoading ? 'Submitting...' : 'Submit'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* Timeline */}
       <div className="bg-white border border-gray-200 rounded-xl p-6">
