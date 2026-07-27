@@ -55,13 +55,22 @@ const ProductPage = () => {
         name:        'TrustTrade',
         description: 'Secure Escrow Payment',
         theme:       { color: '#4f46e5' },
-        handler: () => {
+        handler: async (response) => {
+          setPlacing(true);
+          try {
+            await api.post('/payments/verify', response);
+          } catch (err) {
+            toast.error(err.response?.data?.message || 'Payment verification failed.');
+            setPlacing(false);
+            return;
+          }
           toast.success('Payment successful! Funds held in escrow 🔒');
           navigate(`/orders/${orderId}`);
         },
         modal: {
           ondismiss: () => {
             toast.error('Payment cancelled.');
+            setPlacing(false);
             navigate(`/orders/${orderId}`);
           },
         },
@@ -69,6 +78,7 @@ const ProductPage = () => {
 
       if (!window.Razorpay) {
         toast.error('Razorpay not loaded. Check index.html script tag.');
+        setPlacing(false);
         return;
       }
 

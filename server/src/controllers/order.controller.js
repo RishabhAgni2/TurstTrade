@@ -10,19 +10,32 @@ export const placeOrder = asyncHandler(async (req, res) => {
   const product = await Product.findById(productId).populate('seller');
   if (!product)              return errorResponse(res, 404, 'Product not found.');
   if (!product.seller)       return errorResponse(res, 400, 'Product seller is no longer available.');
-  if (product.status !== 'active') return errorResponse(res, 400, 'Product not available.');
   if (product.seller._id.toString() === req.user._id.toString())
     return errorResponse(res, 400, 'Cannot buy your own product.');
+  if (product.status !== 'active') return errorResponse(res, 409, 'Product already sold.');
 
-  const order = await Order.create({
-    buyer:   req.user._id,
-    seller:  product.seller._id,
-    product: product._id,
-    amount:  product.price,
-    delivery: { method: deliveryMethod || 'shipping', address },
-    notes,
-    timeline: [{ status: 'pending', message: 'Order placed. Awaiting payment.' }],
-  });
+  const claimedProduct = await Product.findOneAndUpdate(
+    { _id: productId, status: 'active' },
+    { $set: { status: 'sold' } },
+    { new: true }
+  );
+  if (!claimedProduct) return errorResponse(res, 409, 'Product already sold.');
+
+  let order;
+  try {
+    order = await Order.create({
+      buyer:   req.user._id,
+      seller:  product.seller._id,
+      product: product._id,
+      amount:  product.price,
+      delivery: { method: deliveryMethod || 'shipping', address },
+      notes,
+      timeline: [{ status: 'pending', message: 'Order placed. Awaiting payment.' }],
+    });
+  } catch (err) {
+    await Product.findByIdAndUpdate(productId, { status: 'active' });
+    throw err;
+  }
 
   successResponse(res, 201, 'Order placed. Proceed to payment.', { order });
 });
@@ -98,6 +111,7 @@ export const cancelOrder = asyncHandler(async (req, res) => {
   order.cancellationReason = reason;
   order.timeline.push({ status: 'cancelled', message: `Cancelled: ${reason}` });
   await order.save();
+  await Product.findByIdAndUpdate(order.product, { status: 'active' });
 
   successResponse(res, 200, 'Order cancelled.', { order });
 });

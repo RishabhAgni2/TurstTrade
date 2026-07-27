@@ -20,12 +20,22 @@ export const usePayment = () => {
         description: 'Secure Escrow Payment',
         theme:    { color: '#6366f1' },
         handler: async (response) => {
-          await api.post('/payments/verify', response);
-          toast.success('Payment successful! Funds held in escrow.');
-          onSuccess?.(response);
+          setLoading(true);
+          try {
+            const { data: verifyData } = await api.post('/payments/verify', response);
+            toast.success('Payment successful! Funds held in escrow.');
+            await onSuccess?.(verifyData.data?.order);
+          } catch (err) {
+            toast.error(err.response?.data?.message || 'Payment verification failed.');
+          } finally {
+            setLoading(false);
+          }
         },
         modal: {
-          ondismiss: () => toast.error('Payment cancelled.'),
+          ondismiss: () => {
+            toast.error('Payment cancelled.');
+            setLoading(false);
+          },
         },
       };
 
@@ -33,7 +43,8 @@ export const usePayment = () => {
       rzp.open();
     } catch (err) {
       toast.error(err.response?.data?.message || 'Payment failed.');
-    } finally { setLoading(false); }
+      setLoading(false);
+    }
   };
 
   const confirmDelivery = async (orderId, onSuccess) => {

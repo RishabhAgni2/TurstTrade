@@ -35,6 +35,13 @@ const emailTemplates = {
       <p>Great news! ₹${amount} has been released to your wallet.</p>
     </div>`
   }),
+  buyerRefunded: (amount) => ({
+    subject: 'Refund Credited to Your Wallet',
+    html: `<div style="font-family:sans-serif;max-width:500px;margin:auto;">
+      <h2 style="color:#6366f1;">TrustTrade</h2>
+      <p>Your dispute was resolved in your favor. â‚¹${amount} has been refunded to your wallet.</p>
+    </div>`
+  }),
   disputeRaised: (disputeId) => ({
     subject: `Dispute Raised #${disputeId}`,
     html: `<div style="font-family:sans-serif;max-width:500px;margin:auto;">
