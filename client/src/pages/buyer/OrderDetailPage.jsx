@@ -58,6 +58,20 @@ const OrderDetailPage = () => {
     setDisputeDescription('');
   };
 
+  const handleConfirmDelivery = async () => {
+    await confirmDelivery(order._id, async (updatedOrder) => {
+      if (updatedOrder) {
+        setOrder(prev => ({
+          ...prev,
+          ...updatedOrder,
+          product: updatedOrder.product || prev?.product,
+          timeline: updatedOrder.timeline || prev?.timeline,
+        }));
+      }
+      await fetchOrder();
+    });
+  };
+
   const submitDispute = async (e) => {
     e.preventDefault();
 
@@ -146,7 +160,7 @@ const OrderDetailPage = () => {
           </button>
         )}
         {(order.escrowStatus === 'funded' || order.escrowStatus === 'delivered') && (
-          <button onClick={() => confirmDelivery(order._id, fetchOrder)} disabled={paymentLoading}
+          <button onClick={handleConfirmDelivery} disabled={paymentLoading}
             className="w-full bg-green-600 text-white py-3 rounded-lg font-semibold hover:bg-green-700 transition disabled:opacity-50">
             {paymentLoading ? 'Confirming...' : '✅ Confirm Delivery & Release Funds'}
           </button>

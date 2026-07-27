@@ -50,9 +50,9 @@ export const usePayment = () => {
   const confirmDelivery = async (orderId, onSuccess) => {
     setLoading(true);
     try {
-      await api.post(`/payments/confirm-delivery/${orderId}`);
+      const { data } = await api.post(`/payments/confirm-delivery/${orderId}`);
       toast.success('Delivery confirmed! Funds released to seller.');
-      onSuccess?.();
+      await onSuccess?.(data.data?.order);
     } catch (err) {
       toast.error(err.response?.data?.message || 'Failed to confirm delivery.');
     } finally { setLoading(false); }
