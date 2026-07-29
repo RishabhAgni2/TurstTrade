@@ -2,6 +2,7 @@ import asyncHandler from 'express-async-handler';
 import Order from '../models/order.model.js';
 import Product from '../models/product.model.js';
 import { successResponse, errorResponse } from '../utils/apiResponse.js';
+import { notifyUser } from '../sockets/index.js';
 
 // @POST /api/orders — Place order
 export const placeOrder = asyncHandler(async (req, res) => {
@@ -92,6 +93,9 @@ export const markDelivered = asyncHandler(async (req, res) => {
   order.timeline.push({ status: 'delivered', message: 'Seller marked as delivered.' });
   await order.save();
 
+  notifyUser(order.buyer.toString(), 'ORDER_DELIVERED', { orderId: order._id, status: 'delivered' });
+  notifyUser(order.seller.toString(), 'ORDER_DELIVERED', { orderId: order._id, status: 'delivered' });
+
   successResponse(res, 200, 'Order marked as delivered.', { order });
 });
 
@@ -112,6 +116,9 @@ export const cancelOrder = asyncHandler(async (req, res) => {
   order.timeline.push({ status: 'cancelled', message: `Cancelled: ${reason}` });
   await order.save();
   await Product.findByIdAndUpdate(order.product, { status: 'active' });
+
+  notifyUser(order.buyer.toString(), 'ORDER_CANCELLED', { orderId: order._id, status: 'cancelled' });
+  notifyUser(order.seller.toString(), 'ORDER_CANCELLED', { orderId: order._id, status: 'cancelled' });
 
   successResponse(res, 200, 'Order cancelled.', { order });
 });

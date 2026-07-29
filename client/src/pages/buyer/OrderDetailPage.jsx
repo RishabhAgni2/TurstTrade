@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useLocation, useParams } from 'react-router-dom';
+import { useDispatch } from 'react-redux';
 import { CheckCircle, Clock, Truck, AlertTriangle, DollarSign } from 'lucide-react';
 import api from '../../store/api/axios.js';
 import EscrowBadge from '../../components/common/EscrowBadge.jsx';
 import Loader from '../../components/common/Loader.jsx';
 import { usePayment } from '../../hooks/usePayment.js';
 import toast from 'react-hot-toast';
+import { setCurrentOrder, updateOrderStatus } from '../../store/slices/order.slice.js';
+import { emitOrderStatus } from '../../utils/orderEvents.js';
 
 const steps = [
   { key: 'pending',   icon: Clock,        label: 'Order Placed' },
@@ -24,32 +27,54 @@ const disputeReasons = [
 
 const OrderDetailPage = () => {
   const { id } = useParams();
-  const [order, setOrder] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const location = useLocation();
+  const dispatch = useDispatch();
+  const [order, setOrder] = useState(location.state?.order || null);
+  const [loading, setLoading] = useState(!location.state?.order);
   const [showDisputeModal, setShowDisputeModal] = useState(false);
   const [disputeReason, setDisputeReason] = useState(disputeReasons[0]);
   const [disputeDescription, setDisputeDescription] = useState('');
   const [disputeLoading, setDisputeLoading] = useState(false);
   const { initiatePayment, confirmDelivery, loading: paymentLoading } = usePayment();
 
+  const syncOrder = useCallback((updatedOrder, notify = false) => {
+    if (!updatedOrder?._id) return;
+    setOrder(prev => ({
+      ...prev,
+      ...updatedOrder,
+      product: updatedOrder.product || prev?.product,
+      timeline: updatedOrder.timeline || prev?.timeline,
+    }));
+    dispatch(setCurrentOrder(updatedOrder));
+    dispatch(updateOrderStatus({ orderId: updatedOrder._id, status: updatedOrder.escrowStatus }));
+    if (notify) emitOrderStatus({ order: updatedOrder });
+  }, [dispatch]);
+
   const fetchOrder = useCallback(async () => {
     try {
       const { data } = await api.get(`/orders/${id}`);
-      setOrder(data.data.order);
+      syncOrder(data.data.order);
+      return data.data.order;
     } catch { toast.error('Failed to load order'); }
     finally { setLoading(false); }
-  }, [id]);
+    return null;
+  }, [id, syncOrder]);
 
   useEffect(() => { fetchOrder(); }, [fetchOrder]);
 
   useEffect(() => {
     const handleOrderStatus = (event) => {
-      if (event.detail?.orderId === id) fetchOrder();
+      if (event.detail?.orderId !== id) return;
+      if (event.detail?.order) {
+        syncOrder(event.detail.order);
+        return;
+      }
+      fetchOrder();
     };
 
     window.addEventListener('trusttrade:order-status', handleOrderStatus);
     return () => window.removeEventListener('trusttrade:order-status', handleOrderStatus);
-  }, [fetchOrder, id]);
+  }, [fetchOrder, id, syncOrder]);
 
   const closeDisputeModal = () => {
     if (disputeLoading) return;
@@ -60,14 +85,7 @@ const OrderDetailPage = () => {
 
   const handleConfirmDelivery = async () => {
     await confirmDelivery(order._id, async (updatedOrder) => {
-      if (updatedOrder) {
-        setOrder(prev => ({
-          ...prev,
-          ...updatedOrder,
-          product: updatedOrder.product || prev?.product,
-          timeline: updatedOrder.timeline || prev?.timeline,
-        }));
-      }
+      syncOrder(updatedOrder);
       await fetchOrder();
     });
   };
@@ -87,15 +105,15 @@ const OrderDetailPage = () => {
         reason: disputeReason,
         description: disputeDescription.trim(),
       });
-      if (data.data?.order) setOrder(data.data.order);
+      syncOrder(data.data?.order, true);
       setShowDisputeModal(false);
       setDisputeReason(disputeReasons[0]);
       setDisputeDescription('');
-      setDisputeLoading(false);
       toast.success(data.message || 'Dispute raised successfully.');
-      fetchOrder();
+      await fetchOrder();
     } catch (err) {
       toast.error(err.response?.data?.message || 'Failed to raise dispute.');
+    } finally {
       setDisputeLoading(false);
     }
   };

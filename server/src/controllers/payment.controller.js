@@ -209,7 +209,7 @@ export const confirmDelivery = asyncHandler(async (req, res) => {
   seller.totalSales = (seller.totalSales || 0) + 1;
   await seller.save();
 
-  notifyUser(releasedOrder.seller._id.toString(), 'FUNDS_RELEASED', { orderId: releasedOrder._id, amount: releasedOrder.sellerAmount });
+  notifyUser(releasedOrder.seller._id.toString(), 'FUNDS_RELEASED', { orderId: releasedOrder._id, status: 'released', amount: releasedOrder.sellerAmount });
   await sendEmail({ to: releasedOrder.seller.email, template: 'fundsReleased', data: releasedOrder.sellerAmount });
 
   successResponse(res, 200, 'Delivery confirmed. Funds released to seller.', { order: releasedOrder });
@@ -233,7 +233,7 @@ export const autoReleaseEscrow = asyncHandler(async (req, res) => {
   seller.totalSales = (seller.totalSales || 0) + 1;
   await seller.save();
 
-  notifyUser(order.seller._id.toString(), 'FUNDS_RELEASED', { orderId: order._id, amount: order.sellerAmount });
+  notifyUser(order.seller._id.toString(), 'FUNDS_RELEASED', { orderId: order._id, status: 'released', amount: order.sellerAmount });
   await sendEmail({ to: order.seller.email, template: 'fundsReleased', data: order.sellerAmount });
 
   res.json({ success: true });

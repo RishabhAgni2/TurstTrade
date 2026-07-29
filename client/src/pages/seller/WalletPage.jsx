@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import api from '../../store/api/axios.js';
 import toast from 'react-hot-toast';
 
@@ -8,19 +8,30 @@ const WalletPage = () => {
   const [amount, setAmount] = useState('');
   const [withdrawing, setWithdrawing] = useState(false);
 
-  useEffect(() => {
-    const fetchWallet = async () => {
-      try {
-        const { data } = await api.get('/payments/wallet');
-        setWallet(data.data.wallet);
-      } catch (err) {
-        toast.error('Failed to load wallet.');
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchWallet();
+  const fetchWallet = useCallback(async () => {
+    try {
+      const { data } = await api.get('/payments/wallet');
+      setWallet(data.data.wallet);
+    } catch {
+      toast.error('Failed to load wallet.');
+    } finally {
+      setLoading(false);
+    }
   }, []);
+
+  useEffect(() => {
+    fetchWallet();
+  }, [fetchWallet]);
+
+  useEffect(() => {
+    const handleOrderStatus = (event) => {
+      const { status } = event.detail || {};
+      if (status === 'released' || status === 'refunded') fetchWallet();
+    };
+
+    window.addEventListener('trusttrade:order-status', handleOrderStatus);
+    return () => window.removeEventListener('trusttrade:order-status', handleOrderStatus);
+  }, [fetchWallet]);
 
   const handleWithdraw = async () => {
     const amt = Number(amount);

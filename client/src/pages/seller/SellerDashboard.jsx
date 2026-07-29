@@ -54,11 +54,12 @@ const SellerDashboard = () => {
       setRecentOrders(orders => orders.map(order => (
         order._id === orderId ? { ...order, escrowStatus: status } : order
       )));
+      if (status === 'released' || status === 'refunded') fetchDashboard();
     };
 
     window.addEventListener('trusttrade:order-status', handleOrderStatus);
     return () => window.removeEventListener('trusttrade:order-status', handleOrderStatus);
-  }, []);
+  }, [fetchDashboard]);
 
   const chartData = [
     { month: 'Jan', revenue: 12000 }, { month: 'Feb', revenue: 19000 },

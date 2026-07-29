@@ -1,18 +1,15 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { io } from 'socket.io-client';
 import { useDispatch } from 'react-redux';
 import { addNotification } from '../store/slices/ui.slice.js';
 import { updateOrderStatus } from '../store/slices/order.slice.js';
 import { addMessage } from '../store/slices/chat.slice.js';
 import { SOCKET_URL } from '../constants/index.js';
+import { emitOrderStatus } from '../utils/orderEvents.js';
 
 export const useSocket = (user) => {
   const socketRef = useRef(null);
   const dispatch  = useDispatch();
-
-  const emitOrderStatus = useCallback((data) => {
-    window.dispatchEvent(new CustomEvent('trusttrade:order-status', { detail: data }));
-  }, []);
 
   useEffect(() => {
     if (!user) return;
@@ -24,6 +21,18 @@ export const useSocket = (user) => {
     socket.on('ORDER_FUNDED', (data) => {
       dispatch(addNotification({ type: 'order', message: 'Payment received! Escrow funded.', data }));
       dispatch(updateOrderStatus({ orderId: data.orderId, status: 'funded' }));
+      emitOrderStatus(data);
+    });
+
+    socket.on('ORDER_DELIVERED', (data) => {
+      dispatch(addNotification({ type: 'order', message: 'Order marked as delivered.', data }));
+      dispatch(updateOrderStatus({ orderId: data.orderId, status: 'delivered' }));
+      emitOrderStatus(data);
+    });
+
+    socket.on('ORDER_CANCELLED', (data) => {
+      dispatch(addNotification({ type: 'order', message: 'Order cancelled.', data }));
+      dispatch(updateOrderStatus({ orderId: data.orderId, status: 'cancelled' }));
       emitOrderStatus(data);
     });
 
@@ -52,7 +61,7 @@ export const useSocket = (user) => {
     socket.on('connect_error', (err) => console.error('Socket error:', err.message));
 
     return () => { socket.disconnect(); };
-  }, [user, dispatch, emitOrderStatus]);
+  }, [user, dispatch]);
 
   return socketRef;
 };

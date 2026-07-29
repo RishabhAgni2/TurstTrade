@@ -54,6 +54,7 @@ aiRiskScore = parseInt(text, 10) || 0;
   order.timeline.push({ status: 'disputed', message: `Dispute raised: ${reason}` });
   await order.save();
 
+  notifyUser(req.user._id.toString(), 'DISPUTE_RAISED', { disputeId: dispute._id, orderId, status: 'disputed' });
   notifyUser(against.toString(), 'DISPUTE_RAISED', { disputeId: dispute._id, orderId, status: 'disputed' });
   await sendEmail({ to: req.user.email, template: 'disputeRaised', data: dispute._id });
 

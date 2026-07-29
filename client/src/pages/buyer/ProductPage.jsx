@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { useSelector } from 'react-redux';
+import { useDispatch, useSelector } from 'react-redux';
 import {
   MapPin, Star, Shield, MessageSquare,
   ChevronLeft, ChevronRight, Eye
@@ -8,10 +8,13 @@ import {
 import api from '../../store/api/axios.js';
 import Loader from '../../components/common/Loader.jsx';
 import toast from 'react-hot-toast';
+import { setCurrentOrder, updateOrderStatus } from '../../store/slices/order.slice.js';
+import { emitOrderStatus } from '../../utils/orderEvents.js';
 
 const ProductPage = () => {
   const { id }     = useParams();
   const navigate   = useNavigate();
+  const dispatch   = useDispatch();
   const { isAuthenticated, user } = useSelector(s => s.auth);
 
   const [product, setProduct] = useState(null);
@@ -58,14 +61,20 @@ const ProductPage = () => {
         handler: async (response) => {
           setPlacing(true);
           try {
-            await api.post('/payments/verify', response);
+            const { data: verifyData } = await api.post('/payments/verify', response);
+            const updatedOrder = verifyData.data?.order;
+            if (updatedOrder?._id) {
+              dispatch(setCurrentOrder(updatedOrder));
+              dispatch(updateOrderStatus({ orderId: updatedOrder._id, status: updatedOrder.escrowStatus }));
+              emitOrderStatus({ order: updatedOrder });
+            }
+            toast.success('Payment successful! Funds held in escrow.');
+            navigate(`/orders/${orderId}`, { state: { order: updatedOrder } });
           } catch (err) {
             toast.error(err.response?.data?.message || 'Payment verification failed.');
+          } finally {
             setPlacing(false);
-            return;
           }
-          toast.success('Payment successful! Funds held in escrow 🔒');
-          navigate(`/orders/${orderId}`);
         },
         modal: {
           ondismiss: () => {
