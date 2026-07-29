@@ -21,7 +21,7 @@ export const useSocket = (user) => {
     socket.on('ORDER_FUNDED', (data) => {
       dispatch(addNotification({ type: 'order', message: 'Payment received! Escrow funded.', data }));
       dispatch(updateOrderStatus({ orderId: data.orderId, status: 'funded' }));
-      emitOrderStatus(data);
+      emitOrderStatus({ ...data, status: 'funded' });
     });
 
     socket.on('ORDER_DELIVERED', (data) => {
@@ -38,6 +38,11 @@ export const useSocket = (user) => {
 
     socket.on('FUNDS_RELEASED', (data) => {
       dispatch(addNotification({ type: 'payment', message: `₹${data.amount} released to your wallet!`, data }));
+      dispatch(updateOrderStatus({ orderId: data.orderId, status: 'released' }));
+      emitOrderStatus(data);
+    });
+
+    socket.on('ORDER_RELEASED', (data) => {
       dispatch(updateOrderStatus({ orderId: data.orderId, status: 'released' }));
       emitOrderStatus(data);
     });

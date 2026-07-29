@@ -209,6 +209,8 @@ export const confirmDelivery = asyncHandler(async (req, res) => {
   seller.totalSales = (seller.totalSales || 0) + 1;
   await seller.save();
 
+  notifyUser(releasedOrder.buyer._id.toString(), 'ORDER_RELEASED', { orderId: releasedOrder._id, status: 'released' });
+  notifyUser(releasedOrder.seller._id.toString(), 'ORDER_RELEASED', { orderId: releasedOrder._id, status: 'released' });
   notifyUser(releasedOrder.seller._id.toString(), 'FUNDS_RELEASED', { orderId: releasedOrder._id, status: 'released', amount: releasedOrder.sellerAmount });
   await sendEmail({ to: releasedOrder.seller.email, template: 'fundsReleased', data: releasedOrder.sellerAmount });
 
@@ -233,6 +235,8 @@ export const autoReleaseEscrow = asyncHandler(async (req, res) => {
   seller.totalSales = (seller.totalSales || 0) + 1;
   await seller.save();
 
+  notifyUser(order.buyer.toString(), 'ORDER_RELEASED', { orderId: order._id, status: 'released' });
+  notifyUser(order.seller._id.toString(), 'ORDER_RELEASED', { orderId: order._id, status: 'released' });
   notifyUser(order.seller._id.toString(), 'FUNDS_RELEASED', { orderId: order._id, status: 'released', amount: order.sellerAmount });
   await sendEmail({ to: order.seller.email, template: 'fundsReleased', data: order.sellerAmount });
 

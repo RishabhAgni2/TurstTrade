@@ -65,6 +65,13 @@ const OrderDetailPage = () => {
   useEffect(() => {
     const handleOrderStatus = (event) => {
       if (event.detail?.orderId !== id) return;
+      if (event.detail?.status === 'released') {
+        setDisputeLoading(false);
+      }
+      if (event.detail?.status === 'disputed') {
+        setDisputeLoading(false);
+        setShowDisputeModal(false);
+      }
       if (event.detail?.order) {
         syncOrder(event.detail.order);
         return;

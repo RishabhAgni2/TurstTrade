@@ -21,12 +21,25 @@ const ProductPage = () => {
   const [loading, setLoading] = useState(true);
   const [imgIdx, setImgIdx]   = useState(0);
   const [placing, setPlacing] = useState(false);
+  const [checkoutOrderId, setCheckoutOrderId] = useState(null);
 
   useEffect(() => {
     api.get(`/products/${id}`)
       .then(({ data }) => setProduct(data.data.product))
       .finally(() => setLoading(false));
   }, [id]);
+
+  useEffect(() => {
+    const handleOrderStatus = (event) => {
+      const { orderId, status, order } = event.detail || {};
+      if (!checkoutOrderId || orderId !== checkoutOrderId || status !== 'funded') return;
+      setPlacing(false);
+      navigate(`/orders/${checkoutOrderId}`, { state: { order } });
+    };
+
+    window.addEventListener('trusttrade:order-status', handleOrderStatus);
+    return () => window.removeEventListener('trusttrade:order-status', handleOrderStatus);
+  }, [checkoutOrderId, navigate]);
 
   /* ── Buy Now → place order → open Razorpay ── */
   const handleBuyNow = async () => {
@@ -42,6 +55,7 @@ const ProductPage = () => {
         deliveryMethod: 'shipping',
       });
       const orderId = orderData.data.order._id;
+      setCheckoutOrderId(orderId);
 
       // Step 2 — create Razorpay payment order
       const { data: payData } = await api.post('/payments/create-order', {
