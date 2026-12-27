@@ -210,6 +210,15 @@ const OrderDetailPage = () => {
         </div>
       </div>
 
+      {user?._id === order.seller?._id && order.delivery?.address?.street && (
+        <section className="rounded-xl border border-indigo-100 bg-indigo-50 p-5">
+          <h2 className="text-sm font-semibold text-indigo-900">Ship to buyer</h2>
+          <p className="mt-2 text-sm text-indigo-950">{order.delivery.address.street}</p>
+          <p className="text-sm text-indigo-950">{order.delivery.address.city}, {order.delivery.address.state} {order.delivery.address.pincode}</p>
+          <p className="mt-2 text-xs text-indigo-700">Use this address to arrange delivery. It is only visible to the buyer, seller, and admin.</p>
+        </section>
+      )}
+
       {/* Actions */}
       <div className="bg-white border border-gray-200 rounded-xl p-6 space-y-3">
         {order.escrowStatus === 'pending' && (

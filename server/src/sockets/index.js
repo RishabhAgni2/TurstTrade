@@ -2,6 +2,8 @@ import { Server } from 'socket.io';
 import { verifyAccessToken } from '../utils/jwt.js';
 import logger from '../utils/logger.js';
 import Chat from '../models/chat.model.js';
+import User from '../models/user.model.js';
+import Notification from '../models/notification.model.js';
 
 let io;
 const onlineUsers = new Map(); // userId -> socketId
@@ -62,6 +64,40 @@ export const initSocket = (server) => {
 // Notify specific user
 export const notifyUser = (userId, event, data) => {
   if (io) io.to(userId).emit(event, data);
+  void (async () => {
+    try {
+      const user = await User.findById(userId).select('role').lean();
+      const isSeller = user?.role === 'seller';
+      const details = {
+        NEW_ORDER: isSeller
+          ? ['New order', `${data.productTitle || 'Your listing'} has a new order request.`]
+          : ['Order placed', `Your order for ${data.productTitle || 'an item'} is ready for payment.`],
+        ORDER_FUNDED: isSeller
+          ? ['Payment secured', `The buyer paid for ${data.productTitle || 'the order'}. Please prepare it for delivery.`]
+          : ['Payment in escrow', 'Your payment is secured. The seller can now prepare your order.'],
+        ORDER_DELIVERED: isSeller
+          ? ['Delivery updated', 'You marked this order delivered. The buyer can confirm receipt.']
+          : ['Order marked delivered', 'The seller marked your order delivered. Check it and confirm when received.'],
+        ORDER_CANCELLED: ['Order cancelled', 'An order was cancelled. Open order details to see the status.'],
+        ORDER_RELEASED: isSeller
+          ? ['Order completed', 'The buyer confirmed delivery and the order is complete.']
+          : ['Order completed', 'Your delivery was confirmed and the order is complete.'],
+        FUNDS_RELEASED: ['Funds released', `₹${Number(data.amount || 0).toLocaleString('en-IN')} was released to your wallet.`],
+        DISPUTE_RAISED: ['Order dispute', 'A dispute was opened for this order. Review the order for details.'],
+        DISPUTE_RESOLVED: ['Dispute resolved', `The dispute was resolved: ${data.resolution || 'see order details'}.`],
+      }[event] || ['TrustTrade update', 'There is an update on one of your orders.'];
+      const notification = await Notification.create({
+        recipient: userId,
+        event,
+        title: details[0],
+        message: details[1],
+        data: { orderId: data.orderId, disputeId: data.disputeId, status: data.status },
+      });
+      if (io) io.to(userId).emit('NOTIFICATION', notification.toObject());
+    } catch (err) {
+      logger.warn(`Notification persistence failed for ${userId}: ${err.message}`);
+    }
+  })();
 };
 
 // Broadcast to chat room

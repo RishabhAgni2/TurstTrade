@@ -25,6 +25,7 @@ import chatRoutes from './routes/chat.routes.js';
 import adminRoutes from './routes/admin.routes.js';
 import disputeRoutes from './routes/dispute.routes.js';
 import reviewRoutes from './routes/review.routes.js';
+import notificationRoutes from './routes/notification.routes.js';
 
 const app = express();
 const server = http.createServer(app);
@@ -61,6 +62,7 @@ app.use('/api/chats',    chatRoutes);
 app.use('/api/admin',    adminRoutes);
 app.use('/api/disputes', disputeRoutes);
 app.use('/api/reviews',  reviewRoutes);
+app.use('/api/notifications', notificationRoutes);
 
 // Error Handlers
 app.use(notFound);

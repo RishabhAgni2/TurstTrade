@@ -5,6 +5,7 @@ import { generateAccessToken, generateRefreshToken, verifyRefreshToken, generate
 import { sendEmail } from '../utils/email.js';
 import { successResponse, errorResponse } from '../utils/apiResponse.js';
 import { getRedis } from '../config/redis.js';
+import { demoProducts, asDemoProductRecord } from '../config/demoProducts.js';
 
 const demoAccounts = {
   'admin@trusttrade.demo': { name: 'Demo Admin', password: 'TrustTradeAdmin2026!', role: 'admin' },
@@ -27,12 +28,23 @@ const ensureDemoAccount = async (email, password) => {
     }
   }
 
-  if (details.role === 'seller' && !(await Product.exists({ seller: user._id, tags: 'demo' }))) {
-    const examples = [
-      { title: 'Demo wireless headphones', description: 'A sample listing for exploring search, product details, chat, and checkout.', price: 2499, category: 'Electronics', condition: 'like-new', tags: ['demo', 'audio', 'headphones'], location: { city: 'Bengaluru', state: 'Karnataka', pincode: '560001' } },
-      { title: 'Demo study desk', description: 'A sample furniture listing for trying buyer and seller order flows.', price: 3999, category: 'Furniture', condition: 'good', tags: ['demo', 'desk'], location: { city: 'Pune', state: 'Maharashtra', pincode: '411001' } },
-    ];
-    await Product.insertMany(examples.map(product => ({ ...product, seller: user._id, isFeatured: true })));
+  let demoSeller = details.role === 'seller' ? user : await User.findOne({ email: 'seller@trusttrade.demo' });
+  if (!demoSeller) {
+    const sellerDetails = demoAccounts['seller@trusttrade.demo'];
+    try {
+      demoSeller = await User.create({ ...sellerDetails, email: 'seller@trusttrade.demo', isVerified: true });
+    } catch (err) {
+      if (err.code !== 11000) throw err;
+      demoSeller = await User.findOne({ email: 'seller@trusttrade.demo' });
+    }
+  }
+
+  if (await Product.countDocuments({ seller: demoSeller._id, tags: 'catalog-v1' }) < demoProducts.length) {
+    await Promise.all(demoProducts.map((product) => Product.updateOne(
+      { seller: demoSeller._id, title: product.title },
+      { $setOnInsert: asDemoProductRecord(product, demoSeller._id) },
+      { upsert: true },
+    )));
   }
 };
 

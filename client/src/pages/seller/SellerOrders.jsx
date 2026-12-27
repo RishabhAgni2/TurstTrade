@@ -62,6 +62,7 @@ const SellerOrders = () => {
                   <p className="text-sm text-gray-500 mt-0.5">
                     Buyer: {order.buyer?.name}
                   </p>
+                  {order.delivery?.address?.street && <p className="mt-1 text-xs text-slate-500">Ship to: {order.delivery.address.street}, {order.delivery.address.city}, {order.delivery.address.state} {order.delivery.address.pincode}</p>}
                   <p className="text-xs text-gray-400 mt-0.5">
                     {new Date(order.createdAt).toLocaleDateString()}
                   </p>

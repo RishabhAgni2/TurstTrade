@@ -2,8 +2,9 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
 import { Shield, MessageSquare, User, LogOut, Bell } from 'lucide-react';
 import { logoutUser } from '../../store/slices/auth.slice.js';
-import { useState } from 'react';
-import { markAllRead } from '../../store/slices/ui.slice.js';
+import { useEffect, useState } from 'react';
+import { markAllRead, setNotifications } from '../../store/slices/ui.slice.js';
+import api from '../../store/api/axios.js';
 
 const Navbar = () => {
   const dispatch  = useDispatch();
@@ -13,6 +14,16 @@ const Navbar = () => {
   const unread = notifications.filter(n => !n.read).length;
   const [notifOpen, setNotifOpen] = useState(false);
 
+  useEffect(() => {
+    if (!isAuthenticated) {
+      dispatch(setNotifications([]));
+      return;
+    }
+    api.get('/notifications')
+      .then(({ data }) => dispatch(setNotifications(data.data.notifications.map(n => ({ ...n, id: n._id, read: Boolean(n.readAt) })))))
+      .catch(() => {});
+  }, [dispatch, isAuthenticated, user?._id]);
+
   const handleLogout = async () => {
     await dispatch(logoutUser());
     navigate('/login');
@@ -20,7 +31,10 @@ const Navbar = () => {
 
   const handleBell = () => {
     setNotifOpen(!notifOpen);
-    if (!notifOpen) dispatch(markAllRead());
+    if (!notifOpen) {
+      dispatch(markAllRead());
+      api.patch('/notifications/read-all').catch(() => {});
+    }
   };
 
   return (
@@ -104,9 +118,19 @@ const Navbar = () => {
                     ) : (
                       <div className="max-h-72 overflow-y-auto">
                         {notifications.map(n => (
-                          <div key={n.id}
-                            className={`p-3 border-b border-gray-50 text-sm ${!n.read ? 'bg-indigo-50' : ''}`}>
-                            <p className="text-gray-700">{n.message}</p>
+                          <div key={n.id} className={`border-b border-gray-50 text-sm ${!n.read ? 'bg-indigo-50' : ''}`}>
+                            {n.data?.orderId ? (
+                              <Link to={`/orders/${n.data.orderId}`} onClick={() => setNotifOpen(false)} className="block p-3 hover:bg-slate-50">
+                                <p className="font-medium text-gray-800">{n.title || 'TrustTrade update'}</p>
+                                <p className="mt-0.5 text-gray-600">{n.message}</p>
+                                <p className="mt-1 text-xs text-gray-400">{new Date(n.createdAt || n.id).toLocaleString()}</p>
+                              </Link>
+                            ) : (
+                              <div className="p-3">
+                                <p className="font-medium text-gray-800">{n.title || 'TrustTrade update'}</p>
+                                <p className="mt-0.5 text-gray-600">{n.message}</p>
+                              </div>
+                            )}
                           </div>
                         ))}
                       </div>

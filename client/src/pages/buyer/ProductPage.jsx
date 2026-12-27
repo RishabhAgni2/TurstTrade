@@ -21,6 +21,8 @@ const ProductPage = () => {
   const [loading, setLoading] = useState(true);
   const [imgIdx, setImgIdx]   = useState(0);
   const [placing, setPlacing] = useState(false);
+  const [checkoutOpen, setCheckoutOpen] = useState(false);
+  const [shippingAddress, setShippingAddress] = useState({ street: '', city: '', state: '', pincode: '' });
   const [checkoutOrderId, setCheckoutOrderId] = useState(null);
   const [demoCheckout, setDemoCheckout] = useState(false);
   const [loadError, setLoadError] = useState('');
@@ -31,6 +33,15 @@ const ProductPage = () => {
       .catch((error) => setLoadError(error.response?.data?.message || 'Could not load this product. Check your connection and try again.'))
       .finally(() => setLoading(false));
   }, [id]);
+
+  useEffect(() => {
+    setShippingAddress({
+      street: user?.address?.street || '',
+      city: user?.address?.city || '',
+      state: user?.address?.state || '',
+      pincode: user?.address?.pincode || '',
+    });
+  }, [user]);
 
   useEffect(() => {
     const handleOrderStatus = (event) => {
@@ -45,11 +56,15 @@ const ProductPage = () => {
   }, [checkoutOrderId, navigate]);
 
   /* ── Buy Now → place order → open Razorpay ── */
-  const handleBuyNow = async () => {
+  const handleBuyNow = () => {
     if (!isAuthenticated) return navigate('/login');
     if (product.seller?._id === user?._id)
       return toast.error("You can't buy your own product");
+    setCheckoutOpen(true);
+  };
 
+  const submitCheckout = async (event) => {
+    event.preventDefault();
     let pendingOrderId = null;
     setPlacing(true);
     try {
@@ -57,7 +72,9 @@ const ProductPage = () => {
       const { data: orderData } = await api.post('/orders', {
         productId:      product._id,
         deliveryMethod: 'shipping',
+        address: shippingAddress,
       });
+      setCheckoutOpen(false);
       const orderId = orderData.data.order._id;
       pendingOrderId = orderId;
       setCheckoutOrderId(orderId);
@@ -328,6 +345,7 @@ const ProductPage = () => {
         </div>
       </div>
     </div>
+    {checkoutOpen && <div className="fixed inset-0 z-[60] flex items-center justify-center overflow-y-auto bg-slate-950/50 p-4" role="dialog" aria-modal="true" aria-labelledby="shipping-checkout-title"><form onSubmit={submitCheckout} className="my-auto w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl"><div className="flex items-start justify-between gap-4"><div><p className="text-xs font-semibold uppercase tracking-wide text-indigo-600">Delivery details</p><h2 id="shipping-checkout-title" className="mt-1 text-xl font-bold text-slate-900">Where should we send it?</h2><p className="mt-1 text-sm text-slate-500">The seller will see this address after you place the order.</p></div><button type="button" onClick={() => setCheckoutOpen(false)} className="rounded-lg px-2 py-1 text-xl text-slate-400 hover:bg-slate-100" aria-label="Close checkout">×</button></div><div className="mt-5 grid gap-4"><label className="text-sm font-medium text-slate-700">Street address<input required autoComplete="street-address" value={shippingAddress.street} onChange={event => setShippingAddress({ ...shippingAddress, street: event.target.value })} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-100" placeholder="House, building, street" /></label><div className="grid gap-4 sm:grid-cols-2"><label className="text-sm font-medium text-slate-700">City<input required autoComplete="address-level2" value={shippingAddress.city} onChange={event => setShippingAddress({ ...shippingAddress, city: event.target.value })} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-100" /></label><label className="text-sm font-medium text-slate-700">State<input required autoComplete="address-level1" value={shippingAddress.state} onChange={event => setShippingAddress({ ...shippingAddress, state: event.target.value })} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-100" /></label></div><label className="text-sm font-medium text-slate-700">PIN code<input required inputMode="numeric" pattern="[0-9]{6}" maxLength={6} autoComplete="postal-code" value={shippingAddress.pincode} onChange={event => setShippingAddress({ ...shippingAddress, pincode: event.target.value.replace(/\D/g, '').slice(0, 6) })} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-100" placeholder="6 digits" /></label></div><div className="mt-5 flex items-center justify-between rounded-xl bg-slate-50 p-3"><span className="text-sm text-slate-600">Order total</span><strong className="text-lg text-slate-900">₹{product.price?.toLocaleString()}</strong></div><button type="submit" disabled={placing} className="mt-4 w-full rounded-xl bg-indigo-600 px-4 py-3 font-semibold text-white hover:bg-indigo-700 disabled:cursor-wait disabled:opacity-60">{placing ? 'Preparing order…' : 'Continue to payment'}</button></form></div>}
     {demoCheckout && <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/50 p-4" role="dialog" aria-modal="true" aria-labelledby="demo-payment-title"><div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl"><p className="text-xs font-semibold uppercase tracking-wide text-indigo-600">Demo checkout</p><h2 id="demo-payment-title" className="mt-2 text-xl font-bold text-slate-900">Simulate payment?</h2><p className="mt-2 text-sm leading-6 text-slate-600">This will mark the order as paid for testing. No money will be charged or transferred.</p><div className="mt-5 flex gap-3"><button type="button" disabled={placing} onClick={cancelDemoPayment} className="flex-1 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700">Not now</button><button type="button" disabled={placing} onClick={completeDemoPayment} className="flex-1 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-60">{placing ? 'Completing…' : 'Confirm demo payment'}</button></div></div></div>}
     </>
   );

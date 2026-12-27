@@ -20,20 +20,21 @@ export const useSocket = (user) => {
     const socket = socketRef.current;
     setSocketInstance(socket);
 
+    socket.on('NOTIFICATION', (notification) => {
+      dispatch(addNotification({ ...notification, id: notification._id, read: Boolean(notification.readAt) }));
+    });
+
     socket.on('ORDER_FUNDED', (data) => {
-      dispatch(addNotification({ type: 'order', message: 'Payment received! Escrow funded.', data }));
       dispatch(updateOrderStatus({ orderId: data.orderId, status: 'funded' }));
       emitOrderStatus({ ...data, status: 'funded' });
     });
 
     socket.on('ORDER_DELIVERED', (data) => {
-      dispatch(addNotification({ type: 'order', message: 'Order marked as delivered.', data }));
       dispatch(updateOrderStatus({ orderId: data.orderId, status: 'delivered' }));
       emitOrderStatus(data);
     });
 
     socket.on('ORDER_CANCELLED', (data) => {
-      dispatch(addNotification({ type: 'order', message: 'Order cancelled.', data }));
       dispatch(updateOrderStatus({ orderId: data.orderId, status: 'cancelled' }));
       emitOrderStatus(data);
     });
@@ -50,13 +51,11 @@ export const useSocket = (user) => {
     });
 
     socket.on('DISPUTE_RAISED', (data) => {
-      dispatch(addNotification({ type: 'dispute', message: 'Dispute raised for this order.', data }));
       dispatch(updateOrderStatus({ orderId: data.orderId, status: 'disputed' }));
       emitOrderStatus(data);
     });
 
     socket.on('DISPUTE_RESOLVED', (data) => {
-      dispatch(addNotification({ type: 'dispute', message: `Dispute resolved in favor of ${data.resolution}.`, data }));
       dispatch(updateOrderStatus({ orderId: data.orderId, status: data.status }));
       emitOrderStatus(data);
     });

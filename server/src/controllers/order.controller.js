@@ -9,6 +9,14 @@ import { scheduleAutoRelease, schedulePendingOrderExpiry } from '../jobs/escrow.
 export const placeOrder = asyncHandler(async (req, res) => {
   const { productId, deliveryMethod, address, notes } = req.body;
 
+  if (deliveryMethod !== 'pickup') {
+    const requiredAddressFields = ['street', 'city', 'state', 'pincode'];
+    if (!address || requiredAddressFields.some((field) => !String(address[field] || '').trim()))
+      return errorResponse(res, 400, 'Enter your street address, city, state, and PIN code to continue.');
+    if (!/^\d{6}$/.test(String(address.pincode).trim()))
+      return errorResponse(res, 400, 'Enter a valid 6-digit Indian PIN code.');
+  }
+
   const product = await Product.findById(productId).populate('seller');
   if (!product)              return errorResponse(res, 404, 'Product not found.');
   if (!product.seller)       return errorResponse(res, 400, 'Product seller is no longer available.');
@@ -30,7 +38,12 @@ export const placeOrder = asyncHandler(async (req, res) => {
       seller:  product.seller._id,
       product: product._id,
       amount:  product.price,
-      delivery: { method: deliveryMethod || 'shipping', address },
+      delivery: { method: deliveryMethod || 'shipping', address: deliveryMethod === 'pickup' ? undefined : {
+        street: String(address.street).trim(),
+        city: String(address.city).trim(),
+        state: String(address.state).trim(),
+        pincode: String(address.pincode).trim(),
+      } },
       notes,
       timeline: [{ status: 'pending', message: 'Order placed. Awaiting payment.' }],
     });
@@ -39,6 +52,9 @@ export const placeOrder = asyncHandler(async (req, res) => {
     throw err;
   }
   await schedulePendingOrderExpiry(order._id.toString());
+
+  notifyUser(order.buyer.toString(), 'NEW_ORDER', { orderId: order._id, productTitle: product.title, status: 'pending' });
+  notifyUser(order.seller.toString(), 'NEW_ORDER', { orderId: order._id, productTitle: product.title, status: 'pending' });
 
   successResponse(res, 201, 'Order placed. Proceed to payment.', { order });
 });
