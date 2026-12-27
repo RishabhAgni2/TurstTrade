@@ -68,6 +68,19 @@ export const createPaymentOrder = asyncHandler(async (req, res) => {
   // DEMO_MODE=false and configured Razorpay credentials.
   const useDemoCheckout = process.env.DEMO_MODE === 'true';
 
+  // Replace any stale Razorpay test session on this order. Demo checkout is
+  // idempotent, so it does not need the gateway creation lock.
+  if (useDemoCheckout) {
+    const idempKey = generateIdempotencyKey();
+    order.payment.razorpayOrderId = `demo_${orderId}`;
+    order.payment.idempotencyKey = idempKey;
+    order.platformFee = Math.round(order.amount * 0.02);
+    order.sellerAmount = order.amount - order.platformFee;
+    await order.save();
+    await deletePaymentLock(orderId);
+    return successResponse(res, 200, 'Demo payment is ready.', { demo: true, amount: order.amount, currency: 'INR' });
+  }
+
   const redis = getRedis();
   const idempKey = generateIdempotencyKey();
   const acquired = await redis.set(paymentLockKey(orderId), idempKey, 'EX', PAYMENT_LOCK_TTL_SECONDS, 'NX');
