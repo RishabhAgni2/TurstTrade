@@ -3,6 +3,7 @@ import Product from '../models/product.model.js';
 import { successResponse, errorResponse } from '../utils/apiResponse.js';
 import { getRedis } from '../config/redis.js';
 import { GoogleGenAI } from "@google/genai";
+import { ensureDemoCatalog } from '../config/demoProducts.js';
 
 const getGeminiClient = () => process.env.GEMINI_API_KEY
   ? new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY })
@@ -48,11 +49,16 @@ try {
 
 // @GET /api/products — Get all products with search + filter
 export const getProducts = asyncHandler(async (req, res) => {
+  const catalogSeeded = await ensureDemoCatalog();
   const { search, category, minPrice, maxPrice, condition, sort = '-createdAt', page = 1, limit = 12 } = req.query;
 
   // Cache key
   const redis    = getRedis();
-  const cacheKey = `products:${JSON.stringify(req.query)}`;
+  const cacheKey = `products:v2:${JSON.stringify(req.query)}`;
+  if (catalogSeeded) {
+    const oldKeys = await redis.keys('products:*');
+    if (oldKeys.length) await redis.del(oldKeys);
+  }
   const cached   = await redis.get(cacheKey);
   if (cached) return successResponse(res, 200, 'Products fetched (cached).', JSON.parse(cached));
 

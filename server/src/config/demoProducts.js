@@ -1,3 +1,6 @@
+import User from '../models/user.model.js';
+import Product from '../models/product.model.js';
+
 const image = (id) => `https://images.unsplash.com/${id}?auto=format&fit=crop&w=1200&q=82`;
 
 export const demoProducts = [
@@ -18,3 +21,42 @@ export const asDemoProductRecord = (product, seller) => ({
   isFeatured: true,
   status: 'active',
 });
+
+let catalogSeedPromise;
+
+export const ensureDemoCatalog = async () => {
+  if (process.env.DEMO_MODE !== 'true') return false;
+  if (!catalogSeedPromise) {
+    catalogSeedPromise = (async () => {
+      let seller = await User.findOne({ email: 'seller@trusttrade.demo' });
+      if (!seller) {
+        try {
+          seller = await User.create({
+            name: 'Demo Seller',
+            email: 'seller@trusttrade.demo',
+            password: 'TrustTradeSeller2026!',
+            role: 'seller',
+            isVerified: true,
+          });
+        } catch (error) {
+          if (error.code !== 11000) throw error;
+          seller = await User.findOne({ email: 'seller@trusttrade.demo' });
+        }
+      }
+
+      const count = await Product.countDocuments({ seller: seller._id, tags: 'catalog-v1' });
+      if (count >= demoProducts.length) return false;
+
+      await Promise.all(demoProducts.map((product) => Product.updateOne(
+        { seller: seller._id, title: product.title },
+        { $setOnInsert: asDemoProductRecord(product, seller._id) },
+        { upsert: true },
+      )));
+      return true;
+    })().catch((error) => {
+      catalogSeedPromise = null;
+      throw error;
+    });
+  }
+  return catalogSeedPromise;
+};

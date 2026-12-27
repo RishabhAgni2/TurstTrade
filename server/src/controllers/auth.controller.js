@@ -1,11 +1,10 @@
 import asyncHandler from 'express-async-handler';
 import User from '../models/user.model.js';
-import Product from '../models/product.model.js';
 import { generateAccessToken, generateRefreshToken, verifyRefreshToken, generateOTP } from '../utils/jwt.js';
 import { sendEmail } from '../utils/email.js';
 import { successResponse, errorResponse } from '../utils/apiResponse.js';
 import { getRedis } from '../config/redis.js';
-import { demoProducts, asDemoProductRecord } from '../config/demoProducts.js';
+import { ensureDemoCatalog } from '../config/demoProducts.js';
 
 const demoAccounts = {
   'admin@trusttrade.demo': { name: 'Demo Admin', password: 'TrustTradeAdmin2026!', role: 'admin' },
@@ -28,24 +27,7 @@ const ensureDemoAccount = async (email, password) => {
     }
   }
 
-  let demoSeller = details.role === 'seller' ? user : await User.findOne({ email: 'seller@trusttrade.demo' });
-  if (!demoSeller) {
-    const sellerDetails = demoAccounts['seller@trusttrade.demo'];
-    try {
-      demoSeller = await User.create({ ...sellerDetails, email: 'seller@trusttrade.demo', isVerified: true });
-    } catch (err) {
-      if (err.code !== 11000) throw err;
-      demoSeller = await User.findOne({ email: 'seller@trusttrade.demo' });
-    }
-  }
-
-  if (await Product.countDocuments({ seller: demoSeller._id, tags: 'catalog-v1' }) < demoProducts.length) {
-    await Promise.all(demoProducts.map((product) => Product.updateOne(
-      { seller: demoSeller._id, title: product.title },
-      { $setOnInsert: asDemoProductRecord(product, demoSeller._id) },
-      { upsert: true },
-    )));
-  }
+  await ensureDemoCatalog();
 };
 
 const cookieOptions = {
