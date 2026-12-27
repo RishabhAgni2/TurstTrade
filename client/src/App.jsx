@@ -54,7 +54,7 @@ function App() {
       
       try {
         if (!localStorage.getItem('accessToken')) {
-          const refresh = await api.post('/auth/refresh-token', {}, { skipAuthRefresh: true });
+          const refresh = await api.post('/auth/refresh-token', {}, { skipAuthRefresh: true, silentAuthFailure: true });
           localStorage.setItem('accessToken', refresh.data.data.accessToken);
         }
         const { data } = await api.get('/users/me');

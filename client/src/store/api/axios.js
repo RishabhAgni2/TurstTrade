@@ -18,6 +18,7 @@ api.interceptors.request.use((config) => {
 // Auto refresh on 401
 let isRefreshing = false;
 let failedQueue  = [];
+const publicAuthEndpoints = ['/auth/login', '/auth/register', '/auth/verify-otp', '/auth/forgot-password', '/auth/reset-password', '/auth/refresh-token'];
 
 const processQueue = (error, token = null) => {
   failedQueue.forEach(prom => error ? prom.reject(error) : prom.resolve(token));
@@ -28,7 +29,9 @@ api.interceptors.response.use(
   (response) => response,
   async (error) => {
     const originalRequest = error.config;
-    if (error.response?.status === 401 && !originalRequest._retry && !originalRequest.skipAuthRefresh) {
+    const requestPath = originalRequest?.url?.split('?')[0] || '';
+    const isPublicAuthRequest = publicAuthEndpoints.some(endpoint => requestPath.endsWith(endpoint));
+    if (error.response?.status === 401 && !originalRequest?._retry && !originalRequest?.skipAuthRefresh && !isPublicAuthRequest) {
       if (isRefreshing) {
         return new Promise((resolve, reject) => failedQueue.push({ resolve, reject }))
           .then(token => { originalRequest.headers.Authorization = `Bearer ${token}`; return api(originalRequest); });
@@ -50,6 +53,7 @@ api.interceptors.response.use(
       } finally { isRefreshing = false; }
     }
     const status = error.response?.status;
+    if (status === 401 && originalRequest?.silentAuthFailure) return Promise.reject(error);
     console.error('[API request failed]', {
       method: originalRequest?.method?.toUpperCase(),
       url: originalRequest?.url,
