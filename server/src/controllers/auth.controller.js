@@ -1,9 +1,40 @@
 import asyncHandler from 'express-async-handler';
 import User from '../models/user.model.js';
+import Product from '../models/product.model.js';
 import { generateAccessToken, generateRefreshToken, verifyRefreshToken, generateOTP } from '../utils/jwt.js';
 import { sendEmail } from '../utils/email.js';
 import { successResponse, errorResponse } from '../utils/apiResponse.js';
 import { getRedis } from '../config/redis.js';
+
+const demoAccounts = {
+  'admin@trusttrade.demo': { name: 'Demo Admin', password: 'TrustTradeAdmin2026!', role: 'admin' },
+  'buyer@trusttrade.demo': { name: 'Demo Buyer', password: 'TrustTradeBuyer2026!', role: 'buyer' },
+  'seller@trusttrade.demo': { name: 'Demo Seller', password: 'TrustTradeSeller2026!', role: 'seller' },
+};
+
+const ensureDemoAccount = async (email, password) => {
+  if (process.env.DEMO_MODE !== 'true') return;
+  const details = demoAccounts[email];
+  if (!details || details.password !== password) return;
+
+  let user = await User.findOne({ email }).select('+password');
+  if (!user) {
+    try {
+      user = await User.create({ ...details, email, isVerified: true });
+    } catch (err) {
+      if (err.code !== 11000) throw err;
+      user = await User.findOne({ email }).select('+password');
+    }
+  }
+
+  if (details.role === 'seller' && !(await Product.exists({ seller: user._id, tags: 'demo' }))) {
+    const examples = [
+      { title: 'Demo wireless headphones', description: 'A sample listing for exploring search, product details, chat, and checkout.', price: 2499, category: 'Electronics', condition: 'like-new', tags: ['demo', 'audio', 'headphones'], location: { city: 'Bengaluru', state: 'Karnataka', pincode: '560001' } },
+      { title: 'Demo study desk', description: 'A sample furniture listing for trying buyer and seller order flows.', price: 3999, category: 'Furniture', condition: 'good', tags: ['demo', 'desk'], location: { city: 'Pune', state: 'Maharashtra', pincode: '411001' } },
+    ];
+    await Product.insertMany(examples.map(product => ({ ...product, seller: user._id, isFeatured: true })));
+  }
+};
 
 const cookieOptions = {
   httpOnly: true,
@@ -67,7 +98,9 @@ export const verifyOTP = asyncHandler(async (req, res) => {
 export const login = asyncHandler(async (req, res) => {
   const { email, password } = req.body;
   if (typeof email !== 'string' || typeof password !== 'string' || !email || !password) return errorResponse(res, 400, 'Enter your email and password.');
-  const user = await User.findOne({ email }).select('+password');
+  const normalizedEmail = email.trim().toLowerCase();
+  await ensureDemoAccount(normalizedEmail, password);
+  const user = await User.findOne({ email: normalizedEmail }).select('+password');
   if (!user || !(await user.comparePassword(password)))
     return errorResponse(res, 401, 'Invalid email or password.');
   if (!user.isVerified) return errorResponse(res, 403, 'Please verify your email first.');

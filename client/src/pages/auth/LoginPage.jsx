@@ -5,6 +5,7 @@ import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
 import { Shield, ShoppingBag, Store, Settings2 } from 'lucide-react';
 import { loginUser } from '../../store/slices/auth.slice.js';
+import { useState } from 'react';
 
 const schema = z.object({
   email:    z.string().email('Invalid email'),
@@ -16,6 +17,7 @@ const LoginPage = () => {
   const navigate  = useNavigate();
   const location  = useLocation();
   const { loading } = useSelector(state => state.auth);
+  const [demoError, setDemoError] = useState('');
   const githubEnabled = import.meta.env.VITE_GITHUB_OAUTH_ENABLED === 'true';
   const from = location.state?.from?.pathname || '/';
 
@@ -33,8 +35,10 @@ const LoginPage = () => {
   ];
 
   const signInAsDemo = async (account) => {
+    setDemoError('');
     const result = await dispatch(loginUser({ email: account.email, password: account.password }));
     if (loginUser.fulfilled.match(result)) navigate(account.path, { replace: true });
+    else setDemoError('Demo sign-in could not reach an account. Check that the Render API is live and DEMO_MODE=true.');
   };
 
   const handleGoogleLogin = () => window.location.href = `${import.meta.env.VITE_API_URL}/auth/google`;
@@ -71,6 +75,7 @@ const LoginPage = () => {
               return <button key={account.role} type="button" disabled={loading} onClick={() => signInAsDemo(account)} className="flex flex-col items-center gap-1.5 rounded-xl border border-indigo-100 bg-white px-2 py-3 text-xs font-semibold text-slate-700 transition hover:border-indigo-400 hover:text-indigo-700 disabled:opacity-50"><Icon className="h-4 w-4" />{account.role}</button>;
             })}
           </div>
+          {demoError && <p role="alert" className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-xs leading-5 text-amber-900">{demoError}</p>}
           <details className="mt-3 text-xs text-indigo-800">
             <summary className="cursor-pointer font-medium">View demo credentials</summary>
             <div className="mt-2 space-y-1.5">{demoAccounts.map(account => <p key={account.email}><b>{account.role}:</b> {account.email}<br /><span className="text-indigo-600">{account.password}</span></p>)}</div>

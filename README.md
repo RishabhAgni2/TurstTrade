@@ -276,7 +276,7 @@ After the API has connected to MongoDB, open the Render service Shell and run fr
 npm run seed:demo
 ```
 
-This seeds the three documented demo accounts and sample listings into the database used by the API. The Blueprint enables `DEMO_MODE=true`; with Razorpay keys omitted, checkout uses the no-charge simulator.
+This pre-seeds the three documented demo accounts and sample listings into the database used by the API. With `DEMO_MODE=true`, one-click demo sign-in can also create a missing demo account and seller sample listings on first use. With Razorpay keys omitted, checkout uses the no-charge simulator.
 
 Google login remains visible on the login page. The backend needs `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `BACKEND_URL`, with the Google callback URL registered as `https://<render-service>.onrender.com/api/auth/google/callback`. GitHub login is hidden unless `VITE_GITHUB_OAUTH_ENABLED=true` and its provider keys and callback are configured. Cloudinary is needed for uploaded photos; listings can be created without photos. SMTP and Gemini are optional for the demo accounts and simulator.
 
