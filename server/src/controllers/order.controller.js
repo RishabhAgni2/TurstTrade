@@ -4,6 +4,7 @@ import Product from '../models/product.model.js';
 import { successResponse, errorResponse } from '../utils/apiResponse.js';
 import { notifyUser } from '../sockets/index.js';
 import { scheduleAutoRelease, schedulePendingOrderExpiry } from '../jobs/escrow.job.js';
+import logger from '../utils/logger.js';
 
 // @POST /api/orders — Place order
 export const placeOrder = asyncHandler(async (req, res) => {
@@ -51,7 +52,11 @@ export const placeOrder = asyncHandler(async (req, res) => {
     await Product.findByIdAndUpdate(productId, { status: 'active' });
     throw err;
   }
-  await schedulePendingOrderExpiry(order._id.toString());
+  // Queue connectivity must not keep the buyer on the checkout form. The
+  // pending-order expiry is best-effort background work after the order is saved.
+  void schedulePendingOrderExpiry(order._id.toString()).catch((error) => {
+    logger.error(`Pending order expiry could not be scheduled [${order._id}]: ${error.message}`);
+  });
 
   notifyUser(order.buyer.toString(), 'NEW_ORDER', { orderId: order._id, productTitle: product.title, status: 'pending' });
   notifyUser(order.seller.toString(), 'NEW_ORDER', { orderId: order._id, productTitle: product.title, status: 'pending' });

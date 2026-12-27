@@ -9,6 +9,7 @@ import { successResponse, errorResponse } from '../utils/apiResponse.js';
 import { getRedis } from '../config/redis.js';
 import { notifyUser } from '../sockets/index.js';
 import { generateIdempotencyKey } from '../utils/jwt.js';
+import logger from '../utils/logger.js';
 
 const PAYMENT_LOCK_TTL_SECONDS = 300;
 const paymentLockKey = (orderId) => `payment_lock:${orderId}`;
@@ -19,7 +20,9 @@ const deletePaymentLock = async (orderId) => {
   if (!orderId) return;
   // Payment locks only prevent parallel checkout creation; after verification they must be removed immediately.
   // The Redis TTL is crash recovery, not the normal path, otherwise paid orders can appear stuck for 300 seconds.
-  await getRedis().del(paymentLockKey(orderId));
+  void getRedis().del(paymentLockKey(orderId)).catch((error) => {
+    logger.warn(`Could not clear payment lock for ${orderId}: ${error.message}`);
+  });
 };
 
 const fundOrderFromPayment = async (order, payload) => {
@@ -48,7 +51,8 @@ const fundOrderFromPayment = async (order, payload) => {
   notifyUser(fundedOrder.buyer._id.toString(), 'ORDER_FUNDED', { orderId: fundedOrder._id });
   notifyUser(fundedOrder.seller._id.toString(), 'ORDER_FUNDED', { orderId: fundedOrder._id });
 
-  await sendEmail({ to: fundedOrder.buyer.email, template: 'orderPlaced', data: fundedOrder });
+  // Email is a side effect; it must not delay the buyer's successful payment screen.
+  void sendEmail({ to: fundedOrder.buyer.email, template: 'orderPlaced', data: fundedOrder });
   return fundedOrder;
 };
 

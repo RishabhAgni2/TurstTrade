@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
 import {
@@ -26,6 +26,7 @@ const ProductPage = () => {
   const [checkoutOrderId, setCheckoutOrderId] = useState(null);
   const [demoCheckout, setDemoCheckout] = useState(false);
   const [loadError, setLoadError] = useState('');
+  const checkoutOperation = useRef(null);
 
   useEffect(() => {
     api.get(`/products/${id}`)
@@ -56,6 +57,15 @@ const ProductPage = () => {
   }, [checkoutOrderId, navigate]);
 
   /* ── Buy Now → place order → open Razorpay ── */
+  const cancelCheckout = () => {
+    if (checkoutOperation.current && placing) {
+      checkoutOperation.current.cancelled = true;
+      toast('Cancelling checkout…');
+    }
+    setPlacing(false);
+    setCheckoutOpen(false);
+  };
+
   const handleBuyNow = () => {
     if (!isAuthenticated) return navigate('/login');
     if (product.seller?._id === user?._id)
@@ -65,6 +75,8 @@ const ProductPage = () => {
 
   const submitCheckout = async (event) => {
     event.preventDefault();
+    const operation = { cancelled: false };
+    checkoutOperation.current = operation;
     let pendingOrderId = null;
     setPlacing(true);
     try {
@@ -73,16 +85,30 @@ const ProductPage = () => {
         productId:      product._id,
         deliveryMethod: 'shipping',
         address: shippingAddress,
-      });
-      setCheckoutOpen(false);
+      }, { timeout: 20000 });
       const orderId = orderData.data.order._id;
       pendingOrderId = orderId;
       setCheckoutOrderId(orderId);
 
+      if (operation.cancelled) {
+        try {
+          await api.patch(`/orders/${orderId}/cancel`, { reason: 'Buyer cancelled checkout.' }, { timeout: 10000 });
+          setCheckoutOrderId(null);
+          toast.success('Checkout cancelled. The listing is available again.');
+        } catch (cancelError) {
+          toast.error(cancelError.response?.data?.message || 'Could not cancel automatically. Opening your order so you can continue.');
+          navigate(`/orders/${orderId}`);
+        } finally {
+          if (checkoutOperation.current === operation) checkoutOperation.current = null;
+        }
+        return;
+      }
+      setCheckoutOpen(false);
+
       // Step 2 — create Razorpay payment order
       const { data: payData } = await api.post('/payments/create-order', {
         orderId,
-      });
+      }, { timeout: 20000 });
       if (payData.data?.demo) {
         setDemoCheckout(true);
         setPlacing(false);
@@ -135,10 +161,15 @@ const ProductPage = () => {
       new window.Razorpay(options).open();
 
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Failed to place order');
-      if (pendingOrderId) navigate(`/orders/${pendingOrderId}`);
+      toast.error(err.code === 'ECONNABORTED'
+        ? 'The server took too long. Your checkout is still safe; check My Orders or try again.'
+        : err.response?.data?.message || 'Could not prepare checkout. Please try again.');
+      if (pendingOrderId && !operation.cancelled) navigate(`/orders/${pendingOrderId}`);
     } finally {
-      setPlacing(false);
+      if (checkoutOperation.current === operation) {
+        checkoutOperation.current = null;
+        setPlacing(false);
+      }
     }
   };
 
@@ -146,7 +177,7 @@ const ProductPage = () => {
     if (!checkoutOrderId) return;
     setPlacing(true);
     try {
-      const { data } = await api.post(`/payments/demo-pay/${checkoutOrderId}`);
+      const { data } = await api.post(`/payments/demo-pay/${checkoutOrderId}`, {}, { timeout: 20000 });
       setDemoCheckout(false);
       toast.success('Demo payment complete. No money was charged.');
       navigate(`/orders/${checkoutOrderId}`, { state: { order: data.data.order } });
@@ -158,8 +189,15 @@ const ProductPage = () => {
   };
 
   const cancelDemoPayment = async () => {
-    if (checkoutOrderId) await api.post(`/payments/cancel-checkout/${checkoutOrderId}`).catch(() => {});
-    setDemoCheckout(false);
+    if (!checkoutOrderId) return setDemoCheckout(false);
+    try {
+      await api.patch(`/orders/${checkoutOrderId}/cancel`, { reason: 'Buyer cancelled checkout.' }, { timeout: 10000 });
+      setDemoCheckout(false);
+      setCheckoutOrderId(null);
+      toast.success('Checkout cancelled. The listing is available again.');
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Could not cancel checkout. Your order is still available in My Orders.');
+    }
   };
 
   /* ── Chat with Seller ── */
@@ -345,7 +383,7 @@ const ProductPage = () => {
         </div>
       </div>
     </div>
-    {checkoutOpen && <div className="fixed inset-0 z-[60] flex items-center justify-center overflow-y-auto bg-slate-950/50 p-4" role="dialog" aria-modal="true" aria-labelledby="shipping-checkout-title"><form onSubmit={submitCheckout} className="my-auto w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl"><div className="flex items-start justify-between gap-4"><div><p className="text-xs font-semibold uppercase tracking-wide text-indigo-600">Delivery details</p><h2 id="shipping-checkout-title" className="mt-1 text-xl font-bold text-slate-900">Where should we send it?</h2><p className="mt-1 text-sm text-slate-500">The seller will see this address after you place the order.</p></div><button type="button" onClick={() => setCheckoutOpen(false)} className="rounded-lg px-2 py-1 text-xl text-slate-400 hover:bg-slate-100" aria-label="Close checkout">×</button></div><div className="mt-5 grid gap-4"><label className="text-sm font-medium text-slate-700">Street address<input required autoComplete="street-address" value={shippingAddress.street} onChange={event => setShippingAddress({ ...shippingAddress, street: event.target.value })} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-100" placeholder="House, building, street" /></label><div className="grid gap-4 sm:grid-cols-2"><label className="text-sm font-medium text-slate-700">City<input required autoComplete="address-level2" value={shippingAddress.city} onChange={event => setShippingAddress({ ...shippingAddress, city: event.target.value })} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-100" /></label><label className="text-sm font-medium text-slate-700">State<input required autoComplete="address-level1" value={shippingAddress.state} onChange={event => setShippingAddress({ ...shippingAddress, state: event.target.value })} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-100" /></label></div><label className="text-sm font-medium text-slate-700">PIN code<input required inputMode="numeric" pattern="[0-9]{6}" maxLength={6} autoComplete="postal-code" value={shippingAddress.pincode} onChange={event => setShippingAddress({ ...shippingAddress, pincode: event.target.value.replace(/\D/g, '').slice(0, 6) })} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-100" placeholder="6 digits" /></label></div><div className="mt-5 flex items-center justify-between rounded-xl bg-slate-50 p-3"><span className="text-sm text-slate-600">Order total</span><strong className="text-lg text-slate-900">₹{product.price?.toLocaleString()}</strong></div><button type="submit" disabled={placing} className="mt-4 w-full rounded-xl bg-indigo-600 px-4 py-3 font-semibold text-white hover:bg-indigo-700 disabled:cursor-wait disabled:opacity-60">{placing ? 'Preparing order…' : 'Continue to payment'}</button></form></div>}
+    {checkoutOpen && <div className="fixed inset-0 z-[60] flex items-center justify-center overflow-y-auto bg-slate-950/50 p-4" role="dialog" aria-modal="true" aria-labelledby="shipping-checkout-title"><form onSubmit={submitCheckout} className="my-auto w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl"><div className="flex items-start justify-between gap-4"><div><p className="text-xs font-semibold uppercase tracking-wide text-indigo-600">Delivery details</p><h2 id="shipping-checkout-title" className="mt-1 text-xl font-bold text-slate-900">Where should we send it?</h2><p className="mt-1 text-sm text-slate-500">The seller will see this address after you place the order.</p></div><button type="button" onClick={cancelCheckout} className="rounded-lg px-2 py-1 text-xl text-slate-400 hover:bg-slate-100" aria-label="Close checkout">×</button></div><div className="mt-5 grid gap-4"><label className="text-sm font-medium text-slate-700">Street address<input required autoComplete="street-address" value={shippingAddress.street} onChange={event => setShippingAddress({ ...shippingAddress, street: event.target.value })} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-100" placeholder="House, building, street" /></label><div className="grid gap-4 sm:grid-cols-2"><label className="text-sm font-medium text-slate-700">City<input required autoComplete="address-level2" value={shippingAddress.city} onChange={event => setShippingAddress({ ...shippingAddress, city: event.target.value })} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-100" /></label><label className="text-sm font-medium text-slate-700">State<input required autoComplete="address-level1" value={shippingAddress.state} onChange={event => setShippingAddress({ ...shippingAddress, state: event.target.value })} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-100" /></label></div><label className="text-sm font-medium text-slate-700">PIN code<input required inputMode="numeric" pattern="[0-9]{6}" maxLength={6} autoComplete="postal-code" value={shippingAddress.pincode} onChange={event => setShippingAddress({ ...shippingAddress, pincode: event.target.value.replace(/\D/g, '').slice(0, 6) })} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-100" placeholder="6 digits" /></label></div><div className="mt-5 flex items-center justify-between rounded-xl bg-slate-50 p-3"><span className="text-sm text-slate-600">Order total</span><strong className="text-lg text-slate-900">₹{product.price?.toLocaleString()}</strong></div><div className="mt-4 flex gap-3"><button type="button" onClick={cancelCheckout} className="flex-1 rounded-xl border border-slate-300 px-4 py-3 font-semibold text-slate-700 hover:bg-slate-50">Cancel checkout</button><button type="submit" disabled={placing} className="flex-1 rounded-xl bg-indigo-600 px-4 py-3 font-semibold text-white hover:bg-indigo-700 disabled:cursor-wait disabled:opacity-60">{placing ? 'Preparing order…' : 'Continue to payment'}</button></div></form></div>}
     {demoCheckout && <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/50 p-4" role="dialog" aria-modal="true" aria-labelledby="demo-payment-title"><div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl"><p className="text-xs font-semibold uppercase tracking-wide text-indigo-600">Demo checkout</p><h2 id="demo-payment-title" className="mt-2 text-xl font-bold text-slate-900">Simulate payment?</h2><p className="mt-2 text-sm leading-6 text-slate-600">This will mark the order as paid for testing. No money will be charged or transferred.</p><div className="mt-5 flex gap-3"><button type="button" disabled={placing} onClick={cancelDemoPayment} className="flex-1 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700">Not now</button><button type="button" disabled={placing} onClick={completeDemoPayment} className="flex-1 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-60">{placing ? 'Completing…' : 'Confirm demo payment'}</button></div></div></div>}
     </>
   );
