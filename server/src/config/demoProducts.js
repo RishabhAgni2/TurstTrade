@@ -1,5 +1,6 @@
 import User from '../models/user.model.js';
 import Product from '../models/product.model.js';
+import Order from '../models/order.model.js';
 
 const image = (id) => `https://images.unsplash.com/${id}?auto=format&fit=crop&w=1200&q=82`;
 
@@ -44,8 +45,21 @@ export const ensureDemoCatalog = async () => {
         }
       }
 
-      const count = await Product.countDocuments({ seller: seller._id, tags: 'catalog-v1' });
-      if (count >= demoProducts.length) return false;
+      const catalog = await Product.find({ seller: seller._id, tags: 'catalog-v1' }).select('_id status').lean();
+      let changed = false;
+      for (const product of catalog.filter((item) => item.status === 'sold')) {
+        const hasOpenOrder = await Order.exists({
+          product: product._id,
+          escrowStatus: { $in: ['pending', 'funded', 'delivered', 'disputed'] },
+        });
+        if (!hasOpenOrder) {
+          await Product.updateOne({ _id: product._id, status: 'sold' }, { $set: { status: 'active' } });
+          changed = true;
+        }
+      }
+
+      const activeCount = await Product.countDocuments({ seller: seller._id, tags: 'catalog-v1', status: 'active' });
+      if (activeCount >= demoProducts.length) return changed;
 
       await Promise.all(demoProducts.map((product) => Product.updateOne(
         { seller: seller._id, title: product.title },
