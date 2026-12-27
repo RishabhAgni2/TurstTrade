@@ -16,9 +16,7 @@ const LoginPage = () => {
   const navigate  = useNavigate();
   const location  = useLocation();
   const { loading } = useSelector(state => state.auth);
-  const googleEnabled = import.meta.env.VITE_GOOGLE_OAUTH_ENABLED === 'true';
   const githubEnabled = import.meta.env.VITE_GITHUB_OAUTH_ENABLED === 'true';
-  const oauthEnabled = googleEnabled || githubEnabled;
   const from = location.state?.from?.pathname || '/';
 
   const { register, handleSubmit, formState: { errors } } = useForm({ resolver: zodResolver(schema) });
@@ -79,13 +77,13 @@ const LoginPage = () => {
           </details>
         </div>
 
-        {oauthEnabled && <>
+        <>
           <div className="flex gap-3 mb-6">
-            {googleEnabled && <button type="button" onClick={handleGoogleLogin} className="flex-1 flex items-center justify-center gap-2 border border-gray-200 rounded-lg py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50 transition"><img src="https://www.google.com/favicon.ico" className="w-4 h-4" alt="" />Google</button>}
+            <button type="button" onClick={handleGoogleLogin} className="flex-1 flex items-center justify-center gap-2 border border-gray-200 rounded-lg py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50 transition"><img src="https://www.google.com/favicon.ico" className="w-4 h-4" alt="" />Google</button>
             {githubEnabled && <button type="button" onClick={handleGitHubLogin} className="flex-1 flex items-center justify-center gap-2 border border-gray-200 rounded-lg py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50 transition"><span className="text-base font-bold leading-none">GH</span>GitHub</button>}
           </div>
           <div className="relative mb-6"><div className="absolute inset-0 flex items-center"><div className="w-full border-t border-gray-200" /></div><div className="relative flex justify-center"><span className="bg-white px-3 text-xs text-gray-400">or continue with email</span></div></div>
-        </>}
+        </>
 
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
           <div>

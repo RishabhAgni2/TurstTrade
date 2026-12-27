@@ -265,7 +265,6 @@ Set these Vercel Production environment variables (replace the host with the Ren
 ```env
 VITE_API_URL=https://<render-service>.onrender.com/api
 VITE_SOCKET_URL=https://<render-service>.onrender.com
-VITE_GOOGLE_OAUTH_ENABLED=false
 VITE_GITHUB_OAUTH_ENABLED=false
 ```
 
@@ -279,7 +278,7 @@ npm run seed:demo
 
 This seeds the three documented demo accounts and sample listings into the database used by the API. The Blueprint enables `DEMO_MODE=true`; with Razorpay keys omitted, checkout uses the no-charge simulator.
 
-Google/GitHub login needs provider keys, matching callback URLs, `BACKEND_URL`, and the corresponding Vite enable flag. Cloudinary is needed for uploaded photos; listings can be created without photos. SMTP and Gemini are optional for the demo accounts and simulator.
+Google login remains visible on the login page. The backend needs `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `BACKEND_URL`, with the Google callback URL registered as `https://<render-service>.onrender.com/api/auth/google/callback`. GitHub login is hidden unless `VITE_GITHUB_OAUTH_ENABLED=true` and its provider keys and callback are configured. Cloudinary is needed for uploaded photos; listings can be created without photos. SMTP and Gemini are optional for the demo accounts and simulator.
 
 The demo credentials are public and the admin role can change shared demo data. Do not connect these demo accounts to real payment credentials or production customer data.
 
