@@ -11,7 +11,7 @@ import toast from 'react-hot-toast';
 
 const SellerOrders = () => {
   const dispatch            = useDispatch();
-  const { orders, loading } = useSelector(s => s.orders);
+  const { orders, loading, error } = useSelector(s => s.orders);
   const [updatingId, setUpdatingId] = useState(null);
 
   useEffect(() => {
@@ -37,7 +37,7 @@ const SellerOrders = () => {
     <div>
       <h1 className="text-2xl font-bold text-gray-900 mb-6">Orders Received</h1>
 
-      {orders.length === 0 ? (
+      {error ? <div className="rounded-2xl border border-red-100 bg-white p-8 text-center"><h2 className="font-semibold text-slate-900">We couldn’t load orders</h2><p className="mt-2 text-sm text-slate-600">{error}</p><button onClick={() => dispatch(fetchMyOrders({ role: 'seller' }))} className="mt-4 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white">Try again</button></div> : orders.length === 0 ? (
         <EmptyState
           icon={ShoppingCart}
           title="No orders yet"
@@ -51,7 +51,7 @@ const SellerOrders = () => {
 
               <Link to={`/orders/${order._id}`} className="flex items-center gap-4 flex-1 min-w-0">
                 <img
-                  src={order.product?.images?.[0]?.url || '/placeholder.png'}
+                  src={order.product?.images?.[0]?.url || '/placeholder.svg'}
                   className="w-16 h-16 rounded-lg object-cover flex-shrink-0"
                   alt=""
                 />

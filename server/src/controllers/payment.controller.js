@@ -8,7 +8,6 @@ import { sendEmail } from '../utils/email.js';
 import { successResponse, errorResponse } from '../utils/apiResponse.js';
 import { getRedis } from '../config/redis.js';
 import { notifyUser } from '../sockets/index.js';
-import { scheduleAutoRelease } from '../jobs/escrow.job.js';
 import { generateIdempotencyKey } from '../utils/jwt.js';
 
 const PAYMENT_LOCK_TTL_SECONDS = 300;
@@ -50,12 +49,11 @@ const fundOrderFromPayment = async (order, payload) => {
   notifyUser(fundedOrder.seller._id.toString(), 'ORDER_FUNDED', { orderId: fundedOrder._id });
 
   await sendEmail({ to: fundedOrder.buyer.email, template: 'orderPlaced', data: fundedOrder });
-  await scheduleAutoRelease(fundedOrder._id.toString(), 7 * 24 * 60 * 60 * 1000);
-
   return fundedOrder;
 };
 
 export const createPaymentOrder = asyncHandler(async (req, res) => {
+  if (!razorpay && process.env.DEMO_MODE !== 'true') return errorResponse(res, 503, 'Online payments are not configured yet. You can still explore the marketplace.');
   const { orderId } = req.body;
   const order = await Order.findById(orderId).populate('product seller buyer');
 
@@ -68,35 +66,64 @@ export const createPaymentOrder = asyncHandler(async (req, res) => {
   const redis = getRedis();
   const idempKey = generateIdempotencyKey();
   const acquired = await redis.set(paymentLockKey(orderId), idempKey, 'EX', PAYMENT_LOCK_TTL_SECONDS, 'NX');
-  if (!acquired) return errorResponse(res, 409, 'Payment already in progress.');
+  if (!acquired) {
+    if (order.payment.razorpayOrderId?.startsWith('demo_'))
+      return successResponse(res, 200, 'Demo payment is ready.', { demo: true, amount: order.amount, currency: 'INR' });
+    if (razorpay && order.payment.razorpayOrderId)
+      return successResponse(res, 200, 'Payment session is ready.', { razorpayOrderId: order.payment.razorpayOrderId, amount: order.amount * 100, currency: 'INR', key: process.env.RAZORPAY_KEY_ID });
+    return errorResponse(res, 409, 'Payment is being prepared. Please try again in a moment.');
+  }
 
   try {
     const platformFee = Math.round(order.amount * 0.02);
     const sellerAmount = order.amount - platformFee;
 
-    const razorpayOrder = await razorpay.orders.create({
+    const razorpayOrder = razorpay ? await razorpay.orders.create({
       amount: order.amount * 100,
       currency: 'INR',
       receipt: `order_${orderId}`,
       notes: { orderId, buyerId: req.user._id.toString() },
-    });
+    }) : null;
 
-    order.payment.razorpayOrderId = razorpayOrder.id;
+    order.payment.razorpayOrderId = razorpayOrder?.id || `demo_${orderId}`;
     order.payment.idempotencyKey = idempKey;
     order.platformFee = platformFee;
     order.sellerAmount = sellerAmount;
     await order.save();
 
-    successResponse(res, 200, 'Payment order created.', {
+    successResponse(res, 200, razorpay ? 'Payment order created.' : 'Demo payment is ready.', razorpay ? {
       razorpayOrderId: razorpayOrder.id,
       amount: razorpayOrder.amount,
       currency: razorpayOrder.currency,
       key: process.env.RAZORPAY_KEY_ID,
-    });
+    } : { demo: true, amount: order.amount, currency: 'INR' });
   } catch (err) {
     await deletePaymentLock(orderId);
     throw err;
   }
+});
+
+export const simulateDemoPayment = asyncHandler(async (req, res) => {
+  if (process.env.DEMO_MODE !== 'true') return errorResponse(res, 404, 'Demo checkout is disabled.');
+  const order = await Order.findById(req.params.orderId).populate('buyer seller product');
+  if (!order) return errorResponse(res, 404, 'Order not found.');
+  if (order.buyer._id.toString() !== req.user._id.toString()) return errorResponse(res, 403, 'Not your order.');
+  if (!order.payment.razorpayOrderId?.startsWith('demo_')) return errorResponse(res, 400, 'This order is not a demo checkout.');
+  if (order.escrowStatus !== 'pending') return errorResponse(res, 409, 'This order has already changed.');
+  const fundedOrder = await fundOrderFromPayment(order, { id: `demo_payment_${order._id}`, method: 'demo' });
+  await deletePaymentLock(order._id);
+  successResponse(res, 200, 'Demo payment completed. No money was charged.', { order: fundedOrder });
+});
+
+export const cancelPaymentCheckout = asyncHandler(async (req, res) => {
+  const order = await Order.findById(req.params.orderId).select('buyer escrowStatus payment.razorpayOrderId');
+  if (!order) return errorResponse(res, 404, 'Order not found.');
+  if (order.buyer.toString() !== req.user._id.toString()) return errorResponse(res, 403, 'Not your order.');
+  if (order.escrowStatus !== 'pending') return errorResponse(res, 409, 'This order has already changed.');
+  if (order.payment.razorpayOrderId && !order.payment.razorpayOrderId.startsWith('demo_'))
+    return errorResponse(res, 409, 'Your payment session is still available. Return to the order and try again.');
+  await deletePaymentLock(order._id);
+  successResponse(res, 200, 'Checkout closed. You can try payment again.');
 });
 
 export const verifyPayment = asyncHandler(async (req, res) => {
@@ -220,11 +247,18 @@ export const confirmDelivery = asyncHandler(async (req, res) => {
 
 
 export const autoReleaseEscrow = asyncHandler(async (req, res) => {
+  const suppliedSecret = req.get('x-internal-key');
+  const expectedSecret = process.env.INTERNAL_JOB_SECRET;
+  const supplied = Buffer.from(suppliedSecret || '');
+  const expected = Buffer.from(expectedSecret || '');
+  if (!expectedSecret || !suppliedSecret || supplied.length !== expected.length || !crypto.timingSafeEqual(supplied, expected))
+    return errorResponse(res, 401, 'Unauthorized internal job.');
+
   const order = await Order.findOneAndUpdate(
-    { _id: req.params.orderId, escrowStatus: 'funded' },
+    { _id: req.params.orderId, escrowStatus: 'delivered' },
     {
       $set: { escrowStatus: 'released', fundsReleasedAt: new Date() },
-      $push: { timeline: { status: 'released', message: 'Funds auto-released after 7 days.' } },
+      $push: { timeline: { status: 'released', message: 'Funds auto-released 7 days after delivery.' } },
     },
     { new: true }
   ).populate('seller');

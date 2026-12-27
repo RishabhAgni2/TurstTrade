@@ -3,6 +3,7 @@ import Order from '../models/order.model.js';
 import Product from '../models/product.model.js';
 import { successResponse, errorResponse } from '../utils/apiResponse.js';
 import { notifyUser } from '../sockets/index.js';
+import { scheduleAutoRelease, schedulePendingOrderExpiry } from '../jobs/escrow.job.js';
 
 // @POST /api/orders — Place order
 export const placeOrder = asyncHandler(async (req, res) => {
@@ -37,6 +38,7 @@ export const placeOrder = asyncHandler(async (req, res) => {
     await Product.findByIdAndUpdate(productId, { status: 'active' });
     throw err;
   }
+  await schedulePendingOrderExpiry(order._id.toString());
 
   successResponse(res, 201, 'Order placed. Proceed to payment.', { order });
 });
@@ -92,6 +94,7 @@ export const markDelivered = asyncHandler(async (req, res) => {
   order.delivery.deliveredAt = new Date();
   order.timeline.push({ status: 'delivered', message: 'Seller marked as delivered.' });
   await order.save();
+  await scheduleAutoRelease(order._id.toString(), 7 * 24 * 60 * 60 * 1000);
 
   notifyUser(order.buyer.toString(), 'ORDER_DELIVERED', { orderId: order._id, status: 'delivered' });
   notifyUser(order.seller.toString(), 'ORDER_DELIVERED', { orderId: order._id, status: 'delivered' });

@@ -6,6 +6,7 @@ import { updateOrderStatus } from '../store/slices/order.slice.js';
 import { addMessage } from '../store/slices/chat.slice.js';
 import { SOCKET_URL } from '../constants/index.js';
 import { emitOrderStatus } from '../utils/orderEvents.js';
+import { setSocketInstance } from '../utils/socketInstance.js';
 
 export const useSocket = (user) => {
   const socketRef = useRef(null);
@@ -17,6 +18,7 @@ export const useSocket = (user) => {
     socketRef.current = io(SOCKET_URL, { auth: { token }, withCredentials: true });
 
     const socket = socketRef.current;
+    setSocketInstance(socket);
 
     socket.on('ORDER_FUNDED', (data) => {
       dispatch(addNotification({ type: 'order', message: 'Payment received! Escrow funded.', data }));
@@ -65,7 +67,7 @@ export const useSocket = (user) => {
 
     socket.on('connect_error', (err) => console.error('Socket error:', err.message));
 
-    return () => { socket.disconnect(); };
+    return () => { setSocketInstance(null); socket.disconnect(); };
   }, [user, dispatch]);
 
   return socketRef;

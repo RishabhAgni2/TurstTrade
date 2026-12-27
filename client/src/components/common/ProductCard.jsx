@@ -5,7 +5,7 @@ const ProductCard = ({ product }) => (
   <Link to={`/products/${product._id}`} className="group bg-white rounded-xl border border-gray-200 overflow-hidden hover:shadow-md transition-shadow">
     <div className="aspect-square overflow-hidden bg-gray-100">
       <img
-        src={product.images?.[0]?.url || '/placeholder.png'}
+        src={product.images?.[0]?.url || '/placeholder.svg'}
         alt={product.title}
         className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
       />

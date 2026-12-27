@@ -1,11 +1,11 @@
 
+import 'dotenv/config';
 import express from 'express';
 import http from 'http';
 import cors from 'cors';
 import helmet from 'helmet';
 import morgan from 'morgan';
 import cookieParser from 'cookie-parser';
-import dotenv from 'dotenv';
 import { connectDB } from './config/db.js';
 import {connectRedis} from './config/redis.js';
 import { initSocket } from './sockets/index.js';
@@ -26,17 +26,13 @@ import adminRoutes from './routes/admin.routes.js';
 import disputeRoutes from './routes/dispute.routes.js';
 import reviewRoutes from './routes/review.routes.js';
 
-dotenv.config();
-
 const app = express();
 const server = http.createServer(app);
 
 //Inint Socket.io
 initSocket(server);
 
-//connect DB and Redis
-connectDB();
-connectRedis();
+// Services must be ready before the API accepts traffic.
 
 //Global Middlewares
 app.use(helmet());
@@ -72,8 +68,15 @@ app.use(globalErrorHandler);
 //app.use(passport.initialize());
 
 const PORT = process.env.PORT || 5000;
-server.listen(PORT, () => {
-  logger.info(`Server running on port ${PORT} in ${process.env.NODE_ENV} mode`);
+const startServer = async () => {
+  await connectDB();
+  await connectRedis().ping();
+  server.listen(PORT, () => logger.info(`Server running on port ${PORT} in ${process.env.NODE_ENV} mode`));
+};
+
+startServer().catch((err) => {
+  logger.error(`Server startup failed: ${err.stack || err.message}`);
+  process.exit(1);
 });
 
 export default app;

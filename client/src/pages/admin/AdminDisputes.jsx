@@ -50,6 +50,7 @@ const AdminDisputes = () => {
                     }`}>{d.status}</span>
                   </div>
                   <p className="text-sm text-gray-500">{d.description}</p>
+                  {d.evidence?.length > 0 && <div className="mt-3 flex flex-wrap gap-2">{d.evidence.map((file, index) => <a key={file.publicId || index} href={file.url} target="_blank" rel="noreferrer" className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-indigo-700 hover:bg-indigo-50">View evidence {index + 1}</a>)}</div>}
                   <p className="text-xs text-gray-400 mt-1">
                     Raised by: {d.raisedBy?.name} · Against: {d.against?.name}
                   </p>

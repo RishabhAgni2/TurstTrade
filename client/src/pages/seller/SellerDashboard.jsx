@@ -126,7 +126,7 @@ const SellerDashboard = () => {
             {recentOrders.map(order => (
               <Link key={order._id} to={`/orders/${order._id}`}
                 className="flex items-center gap-3 p-3 rounded-lg hover:bg-gray-50 transition">
-                <img src={order.product?.images?.[0]?.url || '/placeholder.png'}
+                <img src={order.product?.images?.[0]?.url || '/placeholder.svg'}
                   className="w-10 h-10 rounded-lg object-cover" alt="" />
                 <div className="flex-1 min-w-0">
                   <p className="text-sm font-medium text-gray-800 truncate">{order.product?.title}</p>

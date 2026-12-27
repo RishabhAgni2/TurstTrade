@@ -6,7 +6,7 @@ import User from '../models/user.model.js';
 
 /* ---------------- GOOGLE ---------------- */
 
-passport.use(
+if (process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET && process.env.BACKEND_URL) passport.use(
   new GoogleStrategy(
     {
       clientID: process.env.GOOGLE_CLIENT_ID,
@@ -56,7 +56,7 @@ passport.use(
 
 /* ---------------- GITHUB ---------------- */
 
-passport.use(
+if (process.env.GITHUB_CLIENT_ID && process.env.GITHUB_CLIENT_SECRET && process.env.BACKEND_URL) passport.use(
   new GitHubStrategy(
     {
       clientID: process.env.GITHUB_CLIENT_ID,

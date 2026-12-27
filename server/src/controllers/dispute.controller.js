@@ -21,6 +21,11 @@ export const raiseDispute = asyncHandler(async (req, res) => {
   const { orderId, reason, description } = req.body;
   const order = await Order.findById(orderId).populate('buyer seller');
   if (!order) return errorResponse(res, 404, 'Order not found.');
+  const isParty = [order.buyer._id, order.seller._id]
+    .some(id => id.toString() === req.user._id.toString());
+  if (!isParty) return errorResponse(res, 403, 'Only the buyer or seller can dispute this order.');
+  if (!reason?.trim() || !description?.trim())
+    return errorResponse(res, 400, 'Choose a reason and describe the issue.');
   if (!['funded','delivered'].includes(order.escrowStatus))
     return errorResponse(res, 400, 'Can only dispute funded or delivered orders.');
 
@@ -49,16 +54,29 @@ aiRiskScore = parseInt(text, 10) || 0;
     console.log('AI skip:', err.message);
   }
 
-  const dispute = await Dispute.create({ order: orderId, raisedBy: req.user._id, against, reason, description, aiRiskScore });
-  order.escrowStatus = 'disputed';
-  order.timeline.push({ status: 'disputed', message: `Dispute raised: ${reason}` });
-  await order.save();
+  const updatedOrder = await Order.findOneAndUpdate(
+    { _id: order._id, escrowStatus: { $in: ['funded', 'delivered'] } },
+    { $set: { escrowStatus: 'disputed' }, $push: { timeline: { status: 'disputed', message: `Dispute raised: ${reason}` } } },
+    { new: true }
+  );
+  if (!updatedOrder) return errorResponse(res, 409, 'This order has already changed. Refresh and try again.');
+  const evidence = req.files?.map(file => ({ url: file.path, publicId: file.filename, type: file.mimetype })) || [];
+  let dispute;
+  try {
+    dispute = await Dispute.create({ order: orderId, raisedBy: req.user._id, against, reason: reason.trim(), description: description.trim(), evidence, aiRiskScore });
+  } catch (err) {
+    await Order.findOneAndUpdate(
+      { _id: order._id, escrowStatus: 'disputed' },
+      { $set: { escrowStatus: order.escrowStatus }, $pull: { timeline: { status: 'disputed', message: `Dispute raised: ${reason}` } } }
+    );
+    throw err;
+  }
 
   notifyUser(req.user._id.toString(), 'DISPUTE_RAISED', { disputeId: dispute._id, orderId, status: 'disputed' });
   notifyUser(against.toString(), 'DISPUTE_RAISED', { disputeId: dispute._id, orderId, status: 'disputed' });
   await sendEmail({ to: req.user.email, template: 'disputeRaised', data: dispute._id });
 
-  successResponse(res, 201, 'Dispute raised. Our team will review within 48 hours.', { dispute, order });
+  successResponse(res, 201, 'Dispute raised. Our team will review within 48 hours.', { dispute, order: updatedOrder });
 });
 
 // @GET /api/disputes

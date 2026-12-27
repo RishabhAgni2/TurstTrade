@@ -5,11 +5,12 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
 import { Shield } from 'lucide-react';
 import { registerUser } from '../../store/slices/auth.slice.js';
+import toast from 'react-hot-toast';
 
 const schema = z.object({
   name:     z.string().min(2, 'Min 2 characters'),
   email:    z.string().email('Invalid email'),
-  password: z.string().min(6, 'Min 6 characters'),
+  password: z.string().min(8, 'Use at least 8 characters'),
   role:     z.enum(['buyer','seller']),
 });
 
@@ -24,7 +25,10 @@ const RegisterPage = () => {
 
   const onSubmit = async (data) => {
     const result = await dispatch(registerUser(data));
-    if (registerUser.fulfilled.match(result)) navigate('/verify-otp');
+    if (registerUser.fulfilled.match(result)) {
+      if (result.payload.developmentOtp) toast(`Demo verification code: ${result.payload.developmentOtp}`, { duration: 12000 });
+      navigate('/verify-otp');
+    }
   };
 
   return (

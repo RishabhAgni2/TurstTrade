@@ -18,7 +18,7 @@ export const placeOrder = createAsyncThunk('orders/place', async (orderData, { r
 
 const orderSlice = createSlice({
   name: 'orders',
-  initialState: { orders: [], currentOrder: null, loading: false, total: 0, totalPages: 0 },
+  initialState: { orders: [], currentOrder: null, loading: false, error: null, total: 0, totalPages: 0 },
   reducers: {
     setCurrentOrder: (s, a) => { s.currentOrder = a.payload; },
     updateOrderStatus: (s, a) => {
@@ -28,9 +28,9 @@ const orderSlice = createSlice({
     },
   },
   extraReducers: (b) => {
-    b.addCase(fetchMyOrders.pending,   (s) => { s.loading = true; })
-     .addCase(fetchMyOrders.fulfilled, (s, a) => { s.loading = false; s.orders = a.payload.orders; s.total = a.payload.total; s.totalPages = a.payload.totalPages; })
-     .addCase(fetchMyOrders.rejected,  (s) => { s.loading = false; })
+    b.addCase(fetchMyOrders.pending,   (s) => { s.loading = true; s.error = null; })
+     .addCase(fetchMyOrders.fulfilled, (s, a) => { s.loading = false; s.error = null; s.orders = a.payload.orders; s.total = a.payload.total; s.totalPages = a.payload.totalPages; })
+     .addCase(fetchMyOrders.rejected,  (s, a) => { s.loading = false; s.error = a.payload || 'Could not load orders.'; })
      .addCase(placeOrder.fulfilled, (s, a) => { s.currentOrder = a.payload; toast.success('Order placed! Proceed to payment.'); });
   },
 });

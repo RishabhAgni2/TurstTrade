@@ -1,15 +1,18 @@
 import { useState, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useSelector } from 'react-redux';
+import { useDispatch, useSelector } from 'react-redux';
 import { Shield } from 'lucide-react';
 import api from '../../store/api/axios.js';
+import toast from 'react-hot-toast';
+import { setUser } from '../../store/slices/auth.slice.js';
 
 const VerifyOTPPage = () => {
   const [otp, setOtp] = useState(['','','','','','']);
   const [loading, setLoading] = useState(false);
   const inputsRef = useRef([]);
   const navigate  = useNavigate();
-  const { pendingUserId } = useSelector(state => state.auth);
+  const dispatch = useDispatch();
+  const { pendingUserId, pendingOtp } = useSelector(state => state.auth);
 
   const handleChange = (val, idx) => {
     if (!/^\d?$/.test(val)) return;
@@ -26,9 +29,11 @@ const VerifyOTPPage = () => {
     try {
       const { data } = await api.post('/auth/verify-otp', { userId: pendingUserId, otp: code });
       localStorage.setItem('accessToken', data.data.accessToken);
+      const current = await api.get('/users/me');
+      dispatch(setUser(current.data.data.user));
       navigate('/');
     } catch (err) {
-      alert(err.response?.data?.message || 'Invalid OTP');
+      toast.error(err.response?.data?.message || 'Invalid OTP. Check the code or request another one.');
     } finally { setLoading(false); }
   };
 
@@ -38,6 +43,7 @@ const VerifyOTPPage = () => {
         <Shield className="w-10 h-10 text-indigo-600 mx-auto mb-4" />
         <h1 className="text-xl font-semibold text-gray-800 mb-2">Verify your email</h1>
         <p className="text-sm text-gray-500 mb-8">Enter the 6-digit code sent to your email</p>
+        {pendingOtp && <p className="mb-5 rounded-lg bg-amber-50 p-3 text-sm text-amber-800">Demo code: <strong className="font-mono">{pendingOtp}</strong></p>}
         <div className="flex gap-2 justify-center mb-8">
           {otp.map((digit, idx) => (
             <input key={idx} ref={el => inputsRef.current[idx] = el}

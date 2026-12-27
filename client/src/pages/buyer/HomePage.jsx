@@ -11,13 +11,14 @@ import { CATEGORIES, CONDITIONS } from '../../constants/index.js';
 const HomePage = () => {
   const dispatch = useDispatch();
   const [searchParams] = useSearchParams();
-  const { products, loading, total, totalPages } = useSelector(s => s.products);
+  const { products, loading, total, totalPages, error } = useSelector(s => s.products);
   const [page, setPage] = useState(1);
   const [filters, setFilters] = useState({ category:'', minPrice:'', maxPrice:'', condition:'', sort:'-createdAt' });
+  const searchQuery = searchParams.get('search') || '';
 
   useEffect(() => {
-    dispatch(fetchProducts({ ...filters, search: searchParams.get('search') || '', page }));
-  }, [filters, page, searchParams.get('search')]);
+    dispatch(fetchProducts({ ...filters, search: searchQuery, page }));
+  }, [dispatch, filters, page, searchQuery]);
 
   return (
     <div>
@@ -62,7 +63,9 @@ const HomePage = () => {
       </div>
 
       {/* Products */}
-      {loading ? <Loader text="Loading products..." /> : products.length === 0 ? (
+      {loading ? <Loader text="Loading products..." /> : error ? (
+        <div className="rounded-2xl border border-red-100 bg-white p-8 text-center"><h2 className="font-semibold text-slate-900">We couldn’t load the marketplace</h2><p className="mt-2 text-sm text-slate-600">{error}</p><button onClick={() => dispatch(fetchProducts({ ...filters, search: searchParams.get('search') || '', page }))} className="mt-4 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white">Try again</button></div>
+      ) : products.length === 0 ? (
         <EmptyState icon={Package} title="No products found" description="Try adjusting your filters." />
       ) : (
         <>

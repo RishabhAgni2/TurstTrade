@@ -1,15 +1,13 @@
 import { useSelector } from 'react-redux';
 import { Navigate } from 'react-router-dom';
+import Loader from '../common/Loader.jsx';
 
 const RoleRoute = ({ children, roles }) => {
-  const { user } = useSelector(state => state.auth);
+  const { user, initialized } = useSelector(state => state.auth);
 
   const hasToken = !!localStorage.getItem('accessToken');
 
-  // Wait until user is restored
-  if (hasToken && !user) {
-    return null; // or loader component
-  }
+  if (!initialized) return <Loader text="Restoring your session..." />;
 
   if (!hasToken) {
     return <Navigate to="/login" replace />;

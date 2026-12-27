@@ -20,15 +20,28 @@ export const globalErrorHandler = (err,req,res,next)=>{
         statusCode = 400;
         message = Object.values(err.errors).map(e => e.message).join(', ');
     }
+    if(err.name === 'CastError'){
+        statusCode = 400;
+        message = 'Invalid resource ID.';
+    }
+    if(err instanceof SyntaxError && err.status === 400){
+        statusCode = 400;
+        message = 'Request body contains invalid JSON.';
+    }
     //jwt errors
     if(err.name==='JsonWebTokenError'){statusCode = 401;message='Invalid token.';}
     if(err.name==='TokenExpiredError'){statusCode = 401;message='Token expired';}
 
-    if(statusCode ===500)logger.error(`${err.stack}`);
+    const context = `${req.method} ${req.originalUrl.split('?')[0]} -> ${statusCode}: ${message}`;
+    if (statusCode >= 500) logger.error(`${context}\n${err.stack}`);
+    else logger.warn(context);
 
+    const publicMessage = statusCode >= 500 && process.env.NODE_ENV === 'production'
+        ? 'Something went wrong on our side. Please try again.'
+        : message;
     res.status(statusCode).json({
         success:false,
-        message,
+        message: publicMessage,
         ...(process.env.NODE_ENV==='development'&&{stack:err.stack}),
     });
 };

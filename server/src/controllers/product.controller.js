@@ -4,9 +4,9 @@ import { successResponse, errorResponse } from '../utils/apiResponse.js';
 import { getRedis } from '../config/redis.js';
 import { GoogleGenAI } from "@google/genai";
 
-const ai = new GoogleGenAI({
-  apiKey: process.env.GEMINI_API_KEY,
-});
+const getGeminiClient = () => process.env.GEMINI_API_KEY
+  ? new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY })
+  : null;
 // @POST /api/products — Create product
 export const createProduct = asyncHandler(async (req, res) => {
   const { title, description, price, category, condition, city, state, pincode, location, tags } = req.body;
@@ -16,6 +16,8 @@ export const createProduct = asyncHandler(async (req, res) => {
   let aiDescription = '';
 
 try {
+  const ai = getGeminiClient();
+  if (!ai) throw new Error('GEMINI_API_KEY is not configured');
   const response = await ai.models.generateContent({
     model: "gemini-2.5-flash",
     contents: `Write a compelling 2-sentence product listing for:
@@ -97,7 +99,9 @@ export const updateProduct = asyncHandler(async (req, res) => {
   if (product.seller.toString() !== req.user._id.toString())
     return errorResponse(res, 403, 'Not your product.');
 
-  const updated = await Product.findByIdAndUpdate(req.params.id, req.body, { new: true, runValidators: true });
+  const allowed = ['title', 'description', 'price', 'category', 'condition', 'location', 'tags'];
+  const updates = Object.fromEntries(allowed.filter(key => req.body[key] !== undefined).map(key => [key, req.body[key]]));
+  const updated = await Product.findByIdAndUpdate(req.params.id, updates, { new: true, runValidators: true });
   // Invalidate cache
   const redis = getRedis();
   const keys  = await redis.keys('products:*');

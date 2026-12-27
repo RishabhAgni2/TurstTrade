@@ -1,4 +1,5 @@
 import axios from 'axios';
+import toast from 'react-hot-toast';
 import { API_URL } from '../../constants/index.js';
 
 const api = axios.create({
@@ -27,7 +28,7 @@ api.interceptors.response.use(
   (response) => response,
   async (error) => {
     const originalRequest = error.config;
-    if (error.response?.status === 401 && !originalRequest._retry) {
+    if (error.response?.status === 401 && !originalRequest._retry && !originalRequest.skipAuthRefresh) {
       if (isRefreshing) {
         return new Promise((resolve, reject) => failedQueue.push({ resolve, reject }))
           .then(token => { originalRequest.headers.Authorization = `Bearer ${token}`; return api(originalRequest); });
@@ -35,7 +36,7 @@ api.interceptors.response.use(
       originalRequest._retry = true;
       isRefreshing = true;
       try {
-        const { data } = await api.post('/auth/refresh-token');
+        const { data } = await api.post('/auth/refresh-token', {}, { skipAuthRefresh: true });
         const newToken = data.data.accessToken;
         localStorage.setItem('accessToken', newToken);
         processQueue(null, newToken);
@@ -48,6 +49,15 @@ api.interceptors.response.use(
         return Promise.reject(err);
       } finally { isRefreshing = false; }
     }
+    const status = error.response?.status;
+    console.error('[API request failed]', {
+      method: originalRequest?.method?.toUpperCase(),
+      url: originalRequest?.url,
+      status: status || 'network',
+      message: error.response?.data?.message || error.message,
+    });
+    if (!error.response) toast.error('Cannot reach the server. Check your connection and try again.');
+    else if (status >= 500) toast.error('The server hit a problem. Your changes may not have been saved. Please try again.');
     return Promise.reject(error);
   }
 );

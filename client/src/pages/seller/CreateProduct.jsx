@@ -24,9 +24,7 @@ const CreateProduct = () => {
   const [images, setImages] = useState([]);
   const [previews, setPreviews] = useState([]);
   const [loading, setLoading] = useState(false);
-  const [aiLoading, setAiLoading] = useState(false);
-
-  const { register, handleSubmit, setValue, watch, formState: { errors } } = useForm({
+  const { register, handleSubmit, formState: { errors } } = useForm({
     resolver: zodResolver(schema)
   });
 
@@ -42,7 +40,6 @@ const CreateProduct = () => {
   };
 
   const onSubmit = async (data) => {
-    if (images.length === 0) return toast.error('Add at least 1 image');
     setLoading(true);
     try {
       const fd = new FormData();
@@ -64,6 +61,7 @@ const CreateProduct = () => {
         {/* Image Upload */}
         <div className="bg-white border border-gray-200 rounded-xl p-6">
           <h2 className="text-sm font-semibold text-gray-700 mb-3 uppercase tracking-wide">Photos (max 5)</h2>
+          <p className="mb-3 text-xs text-gray-500">Add photos if available. A listing can be published without them.</p>
           <div className="flex flex-wrap gap-3">
             {previews.map((src, idx) => (
               <div key={idx} className="relative w-24 h-24">

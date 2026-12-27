@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useLocation, useParams } from 'react-router-dom';
-import { useDispatch } from 'react-redux';
-import { CheckCircle, Clock, Truck, AlertTriangle, DollarSign } from 'lucide-react';
+import { useDispatch, useSelector } from 'react-redux';
+import { CheckCircle, Clock, Truck, AlertTriangle, DollarSign, Star } from 'lucide-react';
 import api from '../../store/api/axios.js';
 import EscrowBadge from '../../components/common/EscrowBadge.jsx';
 import Loader from '../../components/common/Loader.jsx';
@@ -29,11 +29,18 @@ const OrderDetailPage = () => {
   const { id } = useParams();
   const location = useLocation();
   const dispatch = useDispatch();
+  const { user } = useSelector(state => state.auth);
   const [order, setOrder] = useState(location.state?.order || null);
   const [loading, setLoading] = useState(!location.state?.order);
+  const [loadError, setLoadError] = useState('');
   const [showDisputeModal, setShowDisputeModal] = useState(false);
   const [disputeReason, setDisputeReason] = useState(disputeReasons[0]);
   const [disputeDescription, setDisputeDescription] = useState('');
+  const [disputeEvidence, setDisputeEvidence] = useState([]);
+  const [reviewRating, setReviewRating] = useState(5);
+  const [reviewComment, setReviewComment] = useState('');
+  const [reviewSubmitted, setReviewSubmitted] = useState(false);
+  const [reviewLoading, setReviewLoading] = useState(false);
   const [disputeLoading, setDisputeLoading] = useState(false);
   const { initiatePayment, confirmDelivery, loading: paymentLoading } = usePayment();
 
@@ -53,14 +60,26 @@ const OrderDetailPage = () => {
   const fetchOrder = useCallback(async () => {
     try {
       const { data } = await api.get(`/orders/${id}`);
+      setLoadError('');
       syncOrder(data.data.order);
       return data.data.order;
-    } catch { toast.error('Failed to load order'); }
+    } catch (error) { setLoadError(error.response?.data?.message || 'Could not load this order. Check your connection and try again.'); }
     finally { setLoading(false); }
     return null;
   }, [id, syncOrder]);
 
   useEffect(() => { fetchOrder(); }, [fetchOrder]);
+
+  const isBuyer = user?._id === order?.buyer?._id;
+  const reviewType = isBuyer ? 'buyer_to_seller' : 'seller_to_buyer';
+  const revieweeId = isBuyer ? order?.seller?._id : order?.buyer?._id;
+  useEffect(() => {
+    if (order?.escrowStatus !== 'released' || !revieweeId || !user?._id || ![order?.buyer?._id, order?.seller?._id].includes(user._id)) return;
+    api.get(`/reviews/${revieweeId}`).then(({ data }) => {
+      const existing = data.data?.reviews?.some(review => review.order?._id === order._id && review.reviewer?._id === user._id && review.type === reviewType);
+      setReviewSubmitted(Boolean(existing));
+    }).catch(() => {});
+  }, [order?._id, order?.escrowStatus, order?.buyer?._id, order?.seller?._id, revieweeId, reviewType, user?._id]);
 
   useEffect(() => {
     const handleOrderStatus = (event) => {
@@ -88,6 +107,7 @@ const OrderDetailPage = () => {
     setShowDisputeModal(false);
     setDisputeReason(disputeReasons[0]);
     setDisputeDescription('');
+    setDisputeEvidence([]);
   };
 
   const handleConfirmDelivery = async () => {
@@ -107,15 +127,17 @@ const OrderDetailPage = () => {
 
     setDisputeLoading(true);
     try {
-      const { data } = await api.post('/disputes', {
-        orderId: order._id,
-        reason: disputeReason,
-        description: disputeDescription.trim(),
-      });
+      const formData = new FormData();
+      formData.append('orderId', order._id);
+      formData.append('reason', disputeReason);
+      formData.append('description', disputeDescription.trim());
+      disputeEvidence.forEach(file => formData.append('evidence', file));
+      const { data } = await api.post('/disputes', formData, { headers: { 'Content-Type': 'multipart/form-data' } });
       syncOrder(data.data?.order, true);
       setShowDisputeModal(false);
       setDisputeReason(disputeReasons[0]);
       setDisputeDescription('');
+      setDisputeEvidence([]);
       toast.success(data.message || 'Dispute raised successfully.');
       await fetchOrder();
     } catch (err) {
@@ -125,8 +147,20 @@ const OrderDetailPage = () => {
     }
   };
 
+  const submitReview = async (event) => {
+    event.preventDefault();
+    setReviewLoading(true);
+    try {
+      await api.post('/reviews', { orderId: order._id, rating: reviewRating, comment: reviewComment.trim(), type: reviewType });
+      setReviewSubmitted(true);
+      toast.success('Thanks for sharing your review.');
+    } catch (error) {
+      toast.error(error.response?.data?.message || 'Could not save your review. Please try again.');
+    } finally { setReviewLoading(false); }
+  };
+
   if (loading) return <Loader text="Loading order..." />;
-  if (!order)  return <div className="text-center py-12 text-gray-400">Order not found</div>;
+  if (!order) return <div className="mx-auto max-w-xl rounded-2xl border border-red-100 bg-white p-8 text-center"><h1 className="text-lg font-semibold text-slate-900">We couldn’t load this order</h1><p className="mt-2 text-sm text-slate-600">{loadError || 'This order may have been removed or you may not have access to it.'}</p><button onClick={fetchOrder} className="mt-5 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white">Try again</button></div>;
 
   const currentStepIdx = steps.findIndex(s => s.key === order.escrowStatus);
 
@@ -168,7 +202,7 @@ const OrderDetailPage = () => {
 
       {/* Product */}
       <div className="bg-white border border-gray-200 rounded-xl p-6 flex gap-4">
-        <img src={order.product?.images?.[0]?.url || '/placeholder.png'} className="w-20 h-20 object-cover rounded-lg" alt="" />
+        <img src={order.product?.images?.[0]?.url || '/placeholder.svg'} className="w-20 h-20 object-cover rounded-lg" alt="" />
         <div>
           <h3 className="font-semibold text-gray-800">{order.product?.title}</h3>
           <p className="text-2xl font-bold text-gray-900 mt-1">₹{order.amount?.toLocaleString()}</p>
@@ -184,13 +218,13 @@ const OrderDetailPage = () => {
             {paymentLoading ? 'Processing...' : '🔒 Pay Securely (Escrow)'}
           </button>
         )}
-        {(order.escrowStatus === 'funded' || order.escrowStatus === 'delivered') && (
+        {user?._id === order.buyer?._id && (order.escrowStatus === 'funded' || order.escrowStatus === 'delivered') && (
           <button onClick={handleConfirmDelivery} disabled={paymentLoading}
             className="w-full bg-green-600 text-white py-3 rounded-lg font-semibold hover:bg-green-700 transition disabled:opacity-50">
             {paymentLoading ? 'Confirming...' : '✅ Confirm Delivery & Release Funds'}
           </button>
         )}
-        {order.escrowStatus === 'funded' && (
+        {user?._id === order.buyer?._id && ['funded', 'delivered'].includes(order.escrowStatus) && (
           <button onClick={() => setShowDisputeModal(true)} className="w-full border border-red-200 text-red-600 py-3 rounded-lg font-medium hover:bg-red-50 transition">
             ⚠️ Raise a Dispute
           </button>
@@ -199,6 +233,17 @@ const OrderDetailPage = () => {
           <div className="text-center text-green-600 font-semibold py-3">
             ✅ Transaction Complete — Funds Released to Seller
           </div>
+        )}
+        {order.escrowStatus === 'released' && revieweeId && [order.buyer?._id, order.seller?._id].includes(user?._id) && (
+          reviewSubmitted ? <p className="rounded-xl bg-emerald-50 p-4 text-center text-sm font-medium text-emerald-800">Your review is recorded. Thanks for helping the community.</p> :
+          <form onSubmit={submitReview} className="rounded-xl border border-slate-200 p-4">
+            <h2 className="font-semibold text-slate-900">Review this transaction</h2>
+            <div className="mt-3 flex gap-1" role="group" aria-label="Rating">
+              {[1, 2, 3, 4, 5].map(value => <button key={value} type="button" aria-label={`${value} star${value === 1 ? '' : 's'}`} onClick={() => setReviewRating(value)} className="rounded p-1"><Star className={`h-5 w-5 ${value <= reviewRating ? 'fill-amber-400 text-amber-400' : 'text-slate-300'}`} /></button>)}
+            </div>
+            <textarea value={reviewComment} onChange={event => setReviewComment(event.target.value)} maxLength={500} rows={3} placeholder="Share a short note (optional)" className="mt-3 w-full resize-y rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100" />
+            <button disabled={reviewLoading} className="mt-3 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">{reviewLoading ? 'Saving…' : 'Submit review'}</button>
+          </form>
         )}
       </div>
 
@@ -247,6 +292,11 @@ const OrderDetailPage = () => {
                   placeholder="Describe the issue with this order"
                 />
               </div>
+
+              <label className="block text-sm font-medium text-gray-700">Evidence photos (optional, up to 5)
+                <input type="file" accept="image/*" multiple disabled={disputeLoading} onChange={event => setDisputeEvidence(Array.from(event.target.files || []).slice(0, 5))} className="mt-1.5 block w-full text-xs text-gray-500 file:mr-3 file:rounded-lg file:border-0 file:bg-indigo-50 file:px-3 file:py-2 file:font-semibold file:text-indigo-700" />
+                {disputeEvidence.length > 0 && <span className="mt-1 block text-xs text-gray-500">{disputeEvidence.length} photo(s) selected</span>}
+              </label>
 
               <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-3 pt-2">
                 <button

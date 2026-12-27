@@ -63,7 +63,7 @@ const AdminProducts = () => {
                 <tr key={product._id} className="hover:bg-gray-50 transition">
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-3">
-                      <img src={product.images?.[0]?.url || '/placeholder.png'} className="w-10 h-10 rounded-lg object-cover" alt="" />
+                      <img src={product.images?.[0]?.url || '/placeholder.svg'} className="w-10 h-10 rounded-lg object-cover" alt="" />
                       <div className="min-w-0">
                         <p className="font-medium text-gray-800 truncate">{product.title}</p>
                         <p className="text-xs text-gray-400 capitalize">{product.category} · {product.condition}</p>

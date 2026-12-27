@@ -1,21 +1,21 @@
-# TrustTrade — Escrow-Based P2P Marketplace
+# TrustTrade — Escrow-Style P2P Marketplace
 
-TrustTrade is a full-stack peer-to-peer marketplace where every order is protected by escrow: a buyer's payment is held until delivery is confirmed (or auto-released after a grace period), with built-in disputes, real-time chat, and AI-assisted listings and fraud scoring.
+TrustTrade is a full-stack peer-to-peer marketplace with an escrow-style order workflow: payment status is tracked through delivery, disputes, and release, with real-time chat and AI-assisted listings and fraud scoring.
 
 Built with the **MERN** stack (MongoDB, Express, React, Node.js) plus Socket.IO for real-time features, Redis/Bull for background jobs, Razorpay for payments, and Google Gemini for AI features.
 
 ## ✨ Features
 
-- **Escrow payments** — Funds are held after checkout and only released to the seller once the buyer confirms delivery, or automatically after a configurable grace period.
+- **Escrow-style payments** — Razorpay checkout updates an order to funded. Delivery confirmation or auto-release credits the seller's in-app wallet ledger.
 - **Role-based access** — Buyer, Seller, and Admin roles with protected and role-gated routes on both client and server.
 - **Authentication** — Email/password with OTP email verification, JWT access + refresh tokens, and OAuth login via Google and GitHub.
 - **Product listings** — Sellers create listings with multi-image upload (Cloudinary), category/condition tags, and full-text search.
 - **AI-assisted listings** — Google Gemini generates an enhanced product description at listing time.
-- **Real-time chat** — Buyer–seller messaging per product/order via Socket.IO, with typing indicators and unread tracking.
+- **Real-time chat** — Buyer–seller messages are saved in MongoDB and delivered through authenticated Socket.IO chat rooms.
 - **Disputes & AI risk scoring** — Either party can raise a dispute with evidence uploads; Gemini assigns an automatic fraud-risk score to help admins triage.
 - **Admin dashboard** — Platform-wide stats, user management (ban/unban), product moderation, and dispute resolution.
 - **Reviews & ratings** — Post-order reviews between buyer and seller, rolled up into user ratings.
-- **Seller wallet** — Tracks balance, platform fee deductions, and released earnings per order.
+- **Seller wallet** — Tracks aggregate in-app balance; order records store the fee and seller credit amounts.
 - **Notifications** — In-app real-time notifications via Socket.IO rooms.
 
 ## 🏗️ Tech Stack
@@ -71,9 +71,9 @@ TrustTrade/
 ## 🔄 How the Escrow Flow Works
 
 1. **Order placed** — Buyer checks out; an `Order` is created with `escrowStatus: pending`.
-2. **Payment** — Buyer pays via Razorpay; on verified payment, escrow status moves to `funded` and funds are considered held by the platform. A 2% platform fee is calculated and the remaining seller payout amount is recorded.
+2. **Payment** — Buyer pays via Razorpay; on verified payment, order status moves to `funded`. A 2% platform fee and seller wallet credit are recorded in the app database.
 3. **Delivery** — Seller ships/delivers; order status updates accordingly.
-4. **Release** — Buyer confirms delivery → status becomes `delivered` then `released`, and the seller's wallet is credited. If the buyer doesn't act, a Bull job **auto-releases** the funds after the configured window.
+4. **Release** — Buyer confirmation or a Bull job seven days after seller-marked delivery changes the status to `released` and credits the seller's in-app wallet.
 5. **Disputes** — Either party can raise a dispute on a `funded`/`delivered` order instead of releasing funds. Gemini scores the dispute for fraud risk to help admins prioritize review; an admin resolves it in favor of buyer or seller.
 
 ## 🚀 Getting Started
@@ -178,6 +178,27 @@ npm run dev
 
 Visit `http://localhost:5173` and `GET http://localhost:5000/health` to confirm the API is up.
 
+### Demo accounts
+
+To provide ready-to-use buyer, seller, and admin accounts, set `DEMO_MODE=true` in the backend environment and run this once against the same MongoDB database used by the deployed API:
+
+```bash
+cd server
+npm run seed:demo
+```
+
+| Role | Email | Password |
+|---|---|---|
+| Buyer | `buyer@trusttrade.demo` | `TrustTradeBuyer2026!` |
+| Seller | `seller@trusttrade.demo` | `TrustTradeSeller2026!` |
+| Admin | `admin@trusttrade.demo` | `TrustTradeAdmin2026!` |
+
+The seed command creates these verified accounts and two sample listings. The login screen also has one-click demo sign-in. With `DEMO_MODE=true` and Razorpay keys omitted, checkout offers a clearly labelled simulated payment; it never charges or transfers money. Set `DEMO_MODE=false` when you want actual Razorpay checkout. These credentials are intentionally public for a shared demo, so treat all data and admin actions in that environment as public test data.
+
+The wallet is an application ledger: this repository does not implement real Razorpay escrow custody, bank payouts, or Razorpay refunds. A real deployment must add and reconcile those money movement flows before representing wallet credits as cash that can be withdrawn.
+
+For a hosted backend, configure `INTERNAL_JOB_SECRET` to a long random value. The Bull worker sends that secret to the protected auto-release endpoint. Google/GitHub login only appears when its provider credentials and `BACKEND_URL` are configured. AI descriptions and dispute scoring are optional and need `GEMINI_API_KEY`.
+
 ## 📡 Key API Endpoints
 
 | Area | Routes |
@@ -199,7 +220,7 @@ All routes are prefixed with the server's base URL (`http://localhost:5000` in d
 | Role | Capabilities |
 |---|---|
 | **Buyer** | Browse/search products, place orders, fund escrow, chat with sellers, confirm delivery, raise disputes, leave reviews |
-| **Seller** | Everything a buyer can do, plus create/manage listings, view orders received, track wallet & payouts |
+| **Seller** | Browse and chat, plus create/manage listings, view orders received, mark delivery, and track the in-app wallet ledger |
 | **Admin** | Platform stats dashboard, manage/ban users, moderate listings, resolve disputes |
 
 ## 🧪 Scripts
@@ -218,11 +239,49 @@ npm run preview  # preview production build locally
 npm run lint     # run ESLint
 ```
 
-## 📦 Deployment Notes
+## 📦 Deploy on Vercel and Render
 
-- The client includes a `vercel.json`, suggesting Vercel as the intended frontend host.
-- The server needs a persistent Node host (Render, Railway, a VM, etc.) since it runs Socket.IO and a Bull worker — not a serverless function.
-- Make sure `CLIENT_URL` (server) and `VITE_API_URL` / `VITE_SOCKET_URL` (client) point to your deployed URLs, and that your Razorpay webhook is configured to hit `/api/payments/webhook` on your deployed server.
+The repository includes a Render Blueprint at `render.yaml` and a Vercel SPA rewrite at `client/vercel.json`.
+
+### 1. Deploy the client on Vercel
+
+1. Import this repository into Vercel and set **Root Directory** to `client`.
+2. Use the Vite framework preset. Vercel installs the client dependencies and uses `client/vercel.json` for SPA route fallback.
+3. Deploy once to get the Vercel site URL. The API will not be connected yet.
+
+### 2. Deploy the API on Render
+
+1. In Render, create a new Blueprint from this GitHub repository. Render reads `render.yaml` and creates the persistent Node web service.
+2. Create or choose a MongoDB database and Redis instance (a hosted Redis provider is fine).
+3. Set `MONGO_URI`, `REDIS_URL`, and `CLIENT_URL` to your database, Redis, and Vercel site URLs. Leave the generated JWT and `INTERNAL_JOB_SECRET` values in place.
+4. Deploy. The Bull worker calls the API through its local service port for auto-release jobs.
+
+The Render service runs `npm ci` and `npm start` from `server/`; `/health` is its health check. The API and Bull worker need a persistent web service, not a serverless function.
+
+### 3. Connect and seed the demo
+
+Set these Vercel Production environment variables (replace the host with the Render service URL), then redeploy the client:
+
+```env
+VITE_API_URL=https://<render-service>.onrender.com/api
+VITE_SOCKET_URL=https://<render-service>.onrender.com
+VITE_GOOGLE_OAUTH_ENABLED=false
+VITE_GITHUB_OAUTH_ENABLED=false
+```
+
+Keep `VITE_RAZORPAY_KEY_ID` unset for the public simulated checkout. The app uses credentialed cross-site cookies, so use the HTTPS production URLs on both hosts.
+
+After the API has connected to MongoDB, open the Render service Shell and run from its `server/` directory:
+
+```bash
+npm run seed:demo
+```
+
+This seeds the three documented demo accounts and sample listings into the database used by the API. The Blueprint enables `DEMO_MODE=true`; with Razorpay keys omitted, checkout uses the no-charge simulator.
+
+Google/GitHub login needs provider keys, matching callback URLs, `BACKEND_URL`, and the corresponding Vite enable flag. Cloudinary is needed for uploaded photos; listings can be created without photos. SMTP and Gemini are optional for the demo accounts and simulator.
+
+The demo credentials are public and the admin role can change shared demo data. Do not connect these demo accounts to real payment credentials or production customer data.
 
 ## 📄 License
 

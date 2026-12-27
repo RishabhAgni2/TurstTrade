@@ -1,22 +1,37 @@
 import asyncHandler from 'express-async-handler';
 import Review from '../models/review.model.js';
 import User from '../models/user.model.js';
-//import Order from '../models/order.model.js';
+import Order from '../models/order.model.js';
 import { successResponse, errorResponse } from '../utils/apiResponse.js';
 
 // @POST /api/reviews
 export const addReview = asyncHandler(async (req, res) => {
   const { orderId, rating, comment, type } = req.body;
+  if (!Number.isInteger(Number(rating)) || Number(rating) < 1 || Number(rating) > 5)
+    return errorResponse(res, 400, 'Rating must be a whole number from 1 to 5.');
+  if (!['buyer_to_seller', 'seller_to_buyer'].includes(type))
+    return errorResponse(res, 400, 'Review type is invalid.');
+
   const order = await Order.findById(orderId);
   if (!order || order.escrowStatus !== 'released')
     return errorResponse(res, 400, 'Can only review completed orders.');
 
+  const expectedReviewer = type === 'buyer_to_seller' ? order.buyer : order.seller;
+  if (expectedReviewer.toString() !== req.user._id.toString())
+    return errorResponse(res, 403, 'Only an order participant can leave this review.');
+
   const revieweeId = type === 'buyer_to_seller' ? order.seller : order.buyer;
-  const review = await Review.create({
-    reviewer: req.user._id, reviewee: revieweeId,
-    order: orderId, product: order.product,
-    rating, comment, type,
-  });
+  let review;
+  try {
+    review = await Review.create({
+      reviewer: req.user._id, reviewee: revieweeId,
+      order: orderId, product: order.product,
+      rating: Number(rating), comment: comment?.trim(), type,
+    });
+  } catch (err) {
+    if (err.code === 11000) return errorResponse(res, 409, 'You already reviewed this order.');
+    throw err;
+  }
 
   // Update user rating
   const reviews = await Review.find({ reviewee: revieweeId });

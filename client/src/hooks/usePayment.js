@@ -20,6 +20,13 @@ export const usePayment = () => {
     setLoading(true);
     try {
       const { data } = await api.post('/payments/create-order', { orderId });
+      if (data.data?.demo) {
+        const { data: demoData } = await api.post(`/payments/demo-pay/${orderId}`);
+        syncOrder(demoData.data?.order);
+        toast.success('Demo payment complete. No money was charged.');
+        await onSuccess?.(demoData.data?.order);
+        return;
+      }
       const { razorpayOrderId, amount, currency, key } = data.data;
 
       const options = {

@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
 import { Toaster } from 'react-hot-toast';
-import { setUser } from './store/slices/auth.slice.js';
+import { setUser, setInitialized } from './store/slices/auth.slice.js';
 import { useSocket } from './hooks/useSocket.js';
 import api from './store/api/axios.js';
 
@@ -15,6 +15,7 @@ import LoginPage      from './pages/auth/LoginPage.jsx';
 import RegisterPage   from './pages/auth/RegisterPage.jsx';
 import VerifyOTPPage  from './pages/auth/VerifyOTPPage.jsx';
 import OAuthCallback  from './pages/auth/OAuthCallback.jsx';
+import ForgotPasswordPage from './pages/auth/ForgotPasswordPage.jsx';
 
 // Buyer Pages
 import HomePage       from './pages/buyer/HomePage.jsx';
@@ -52,10 +53,16 @@ function App() {
     const restoreSession = async () => {
       
       try {
+        if (!localStorage.getItem('accessToken')) {
+          const refresh = await api.post('/auth/refresh-token', {}, { skipAuthRefresh: true });
+          localStorage.setItem('accessToken', refresh.data.data.accessToken);
+        }
         const { data } = await api.get('/users/me');
         dispatch(setUser(data.data.user));
       } catch{
         localStorage.removeItem('accessToken');
+      } finally {
+        dispatch(setInitialized());
       }
     };
     restoreSession();
@@ -70,6 +77,7 @@ function App() {
         <Route path="/register"      element={<RegisterPage />} />
         <Route path="/verify-otp"    element={<VerifyOTPPage />} />
         <Route path="/auth/callback" element={<OAuthCallback />} />
+        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
 
         {/* Public routes with main layout */}
         <Route element={<MainLayout />}>

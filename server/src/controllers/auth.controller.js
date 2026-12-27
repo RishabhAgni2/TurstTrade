@@ -8,13 +8,17 @@ import { getRedis } from '../config/redis.js';
 const cookieOptions = {
   httpOnly: true,
   secure:   process.env.NODE_ENV === 'production',
-  sameSite: 'lax',
+  sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
   maxAge:   7 * 24 * 60 * 60 * 1000,
 };
 
 // @POST /api/auth/register
 export const register = asyncHandler(async (req, res) => {
   const { name, email, password, role } = req.body;
+  if (typeof name !== 'string' || name.trim().length < 2) return errorResponse(res, 400, 'Name must contain at least 2 characters.');
+  if (!/^\S+@\S+\.\S+$/.test(email || '')) return errorResponse(res, 400, 'Enter a valid email address.');
+  if (typeof password !== 'string' || password.length < 8) return errorResponse(res, 400, 'Password must contain at least 8 characters.');
+  if (role && !['buyer', 'seller'].includes(role)) return errorResponse(res, 400, 'Choose buyer or seller for your account.');
 
   const existing = await User.findOne({ email });
   if (existing) return errorResponse(res, 400, 'Email already registered.');
@@ -29,6 +33,7 @@ export const register = asyncHandler(async (req, res) => {
   await sendEmail({ to: email, template: 'otp', data: otp });
   successResponse(res, 201, 'Registration successful. Check your email for OTP.', {
     userId: user._id,
+    ...((process.env.NODE_ENV !== 'production' || process.env.DEMO_MODE === 'true') && { developmentOtp: otp }),
   });
 });
 
@@ -61,6 +66,7 @@ export const verifyOTP = asyncHandler(async (req, res) => {
 // @POST /api/auth/login
 export const login = asyncHandler(async (req, res) => {
   const { email, password } = req.body;
+  if (typeof email !== 'string' || typeof password !== 'string' || !email || !password) return errorResponse(res, 400, 'Enter your email and password.');
   const user = await User.findOne({ email }).select('+password');
   if (!user || !(await user.comparePassword(password)))
     return errorResponse(res, 401, 'Invalid email or password.');
@@ -112,7 +118,7 @@ export const logout = asyncHandler(async (req, res) => {
       $pull: { refreshTokens: token },
     });
   }
-  res.clearCookie('refreshToken');
+  res.clearCookie('refreshToken', { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: cookieOptions.sameSite, path: '/' });
   successResponse(res, 200, 'Logged out successfully.');
 });
 
@@ -127,12 +133,15 @@ export const forgotPassword = asyncHandler(async (req, res) => {
   await user.save();
 
   await sendEmail({ to: email, template: 'otp', data: otp });
-  successResponse(res, 200, 'Reset OTP sent to your email.');
+  successResponse(res, 200, 'Reset OTP sent to your email.',
+    (process.env.NODE_ENV !== 'production' || process.env.DEMO_MODE === 'true') ? { developmentOtp: otp } : {});
 });
 
 // @POST /api/auth/reset-password
 export const resetPassword = asyncHandler(async (req, res) => {
   const { email, otp, newPassword } = req.body;
+  if (typeof newPassword !== 'string' || newPassword.length < 8)
+    return errorResponse(res, 400, 'Password must contain at least 8 characters.');
   const user = await User.findOne({ email }).select('+otp');
   if (!user) return errorResponse(res, 404, 'User not found.');
   if (user.otp?.code !== otp || user.otp.expiresAt < new Date())

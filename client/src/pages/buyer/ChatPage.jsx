@@ -3,6 +3,8 @@ import { useParams } from 'react-router-dom';
 import { useSelector } from 'react-redux';
 import { Send, MessageSquare } from 'lucide-react';
 import api from '../../store/api/axios.js';
+import toast from 'react-hot-toast';
+import { getSocketInstance } from '../../utils/socketInstance.js';
 
 const ChatPage = () => {
   const { chatId } = useParams();
@@ -11,25 +13,48 @@ const ChatPage = () => {
   const [messages, setMessages] = useState([]);
   const [active, setActive]     = useState(chatId || null);
   const [input, setInput]       = useState('');
+  const [loading, setLoading]   = useState(true);
+  const [sending, setSending]   = useState(false);
   const messagesEndRef = useRef(null);
 
   useEffect(() => {
-    api.get('/chats').then(({ data }) => setChats(data.data?.chats || [])).catch(() => {});
+    api.get('/chats').then(({ data }) => setChats(data.data?.chats || []))
+      .catch(() => toast.error('Could not load your conversations. Please try again.'))
+      .finally(() => setLoading(false));
   }, []);
 
   useEffect(() => {
     if (!active) return;
-    api.get(`/chats/${active}`).then(({ data }) => setMessages(data.data?.messages || [])).catch(() => {});
+    api.get(`/chats/${active}`).then(({ data }) => setMessages(data.data?.messages || []))
+      .catch((error) => { setMessages([]); toast.error(error.response?.data?.message || 'Could not load this conversation.'); });
+  }, [active]);
+
+  useEffect(() => {
+    const socket = getSocketInstance();
+    if (!socket || !active) return undefined;
+    socket.emit('JOIN_CHAT', active);
+    const onMessage = ({ chatId, message }) => {
+      if (chatId !== active) return;
+      setMessages(current => current.some(item => item._id && item._id === message._id) ? current : [...current, message]);
+    };
+    socket.on('NEW_MESSAGE', onMessage);
+    return () => { socket.off('NEW_MESSAGE', onMessage); socket.emit('LEAVE_CHAT', active); };
   }, [active]);
 
   useEffect(() => { messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [messages]);
 
   const sendMessage = async () => {
     if (!input.trim() || !active) return;
-    const msg = { content: input, sender: { _id: user._id, name: user.name }, type: 'text', createdAt: new Date() };
-    setMessages(m => [...m, msg]);
-    setInput('');
-    try { await api.post(`/chats/${active}/messages`, { content: input }); } catch (_) {}
+    const content = input.trim();
+    if (!content || sending) return;
+    setSending(true);
+    try {
+      const { data } = await api.post(`/chats/${active}/messages`, { content });
+      setMessages(current => current.some(item => item._id === data.data.message._id) ? current : [...current, data.data.message]);
+      setInput('');
+    } catch (error) {
+      toast.error(error.response?.data?.message || 'Message was not sent. Please try again.');
+    } finally { setSending(false); }
   };
 
   return (
@@ -40,7 +65,7 @@ const ChatPage = () => {
           <h2 className="font-semibold text-gray-800">Messages</h2>
         </div>
         <div className="flex-1 overflow-y-auto">
-          {chats.length === 0 ? (
+          {loading ? <div className="p-6 text-center text-sm text-gray-400">Loading conversations…</div> : chats.length === 0 ? (
             <div className="p-6 text-center text-sm text-gray-400">No conversations yet</div>
           ) : chats.map(chat => {
             const other = chat.participants?.find(p => p._id !== user?._id);
@@ -88,7 +113,7 @@ const ChatPage = () => {
                 onKeyDown={e => e.key === 'Enter' && sendMessage()}
                 placeholder="Type a message..."
                 className="flex-1 border border-gray-200 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
-              <button onClick={sendMessage} className="bg-indigo-600 text-white p-2.5 rounded-xl hover:bg-indigo-700 transition">
+              <button onClick={sendMessage} disabled={sending || !input.trim()} className="bg-indigo-600 text-white p-2.5 rounded-xl hover:bg-indigo-700 transition disabled:opacity-50">
                 <Send className="w-4 h-4" />
               </button>
             </div>

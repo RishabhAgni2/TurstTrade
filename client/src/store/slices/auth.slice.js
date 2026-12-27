@@ -24,9 +24,10 @@ export const registerUser = createAsyncThunk('auth/register', async (userData, {
 export const logoutUser = createAsyncThunk('auth/logout', async (_, { rejectWithValue }) => {
   try {
     await api.post('/auth/logout');
-    localStorage.removeItem('accessToken');
   } catch (err) {
-    return rejectWithValue(err.response?.data?.message);
+    return rejectWithValue(err.response?.data?.message || 'Could not contact the server.');
+  } finally {
+    localStorage.removeItem('accessToken');
   }
 });
 
@@ -42,11 +43,10 @@ export const refreshAccessToken = createAsyncThunk('auth/refresh', async (_, { r
 
 const authSlice = createSlice({
   name: 'auth',
-  initialState: { user: null, isAuthenticated: false, loading: false, error: null, pendingUserId: null },
+  initialState: { user: null, isAuthenticated: false, initialized: false, loading: false, error: null, pendingUserId: null, pendingOtp: null },
   reducers: {
-    setUser: (state, action) => { 
-      console.log("SET USER PAYLOAD:", action.payload);
-      state.user = action.payload; state.isAuthenticated = !!action.payload; },
+    setUser: (state, action) => { state.user = action.payload; state.isAuthenticated = !!action.payload; state.initialized = true; },
+    setInitialized: (state) => { state.initialized = true; },
     clearError: (state) => { state.error = null; },
   },
   extraReducers: (builder) => {
@@ -55,12 +55,13 @@ const authSlice = createSlice({
       .addCase(loginUser.fulfilled, (s, a) => { s.loading = false; s.user = a.payload; s.isAuthenticated = true; toast.success('Welcome back!'); })
       .addCase(loginUser.rejected,  (s, a) => { s.loading = false; s.error = a.payload; toast.error(a.payload); })
       .addCase(registerUser.pending,   (s) => { s.loading = true; })
-      .addCase(registerUser.fulfilled, (s, a) => { s.loading = false; s.pendingUserId = a.payload.userId; })
+      .addCase(registerUser.fulfilled, (s, a) => { s.loading = false; s.pendingUserId = a.payload.userId; s.pendingOtp = a.payload.developmentOtp || null; })
       .addCase(registerUser.rejected,  (s, a) => { s.loading = false; s.error = a.payload; toast.error(a.payload); })
       .addCase(logoutUser.fulfilled, (s) => { s.user = null; s.isAuthenticated = false; toast.success('Logged out.'); })
+      .addCase(logoutUser.rejected, (s) => { s.user = null; s.isAuthenticated = false; })
       .addCase(refreshAccessToken.fulfilled, (s) => { s.isAuthenticated = true; });
   },
 });
 
-export const { setUser, clearError } = authSlice.actions;
+export const { setUser, setInitialized, clearError } = authSlice.actions;
 export default authSlice.reducer;

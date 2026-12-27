@@ -1,5 +1,6 @@
 import asyncHandler from 'express-async-handler';
 import Chat from '../models/chat.model.js';
+import Product from '../models/product.model.js';
 import { successResponse, errorResponse } from '../utils/apiResponse.js';
 import { broadcastToChat } from '../sockets/index.js';
 
@@ -30,6 +31,10 @@ export const startChat = asyncHandler(async (req, res) => {
     return errorResponse(res, 400, 'Recipient and product are required.');
   if (recipientId.toString() === req.user._id.toString())
     return errorResponse(res, 400, 'Cannot start a chat with yourself.');
+  const product = await Product.findById(productId).select('seller');
+  if (!product) return errorResponse(res, 404, 'Product not found.');
+  if (product.seller.toString() !== recipientId.toString())
+    return errorResponse(res, 400, 'Chat recipient must be the product seller.');
 
   let chat = await Chat.findOne({
     participants: { $all: [req.user._id, recipientId] },
