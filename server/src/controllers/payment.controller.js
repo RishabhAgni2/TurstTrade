@@ -62,6 +62,11 @@ export const createPaymentOrder = asyncHandler(async (req, res) => {
     return errorResponse(res, 403, 'Not your order.');
   if (order.escrowStatus !== 'pending')
     return errorResponse(res, 400, 'Order already processed.');
+  // A deployment explicitly marked as a demo should never send buyers into
+  // Razorpay's test checkout, where the gateway may show an OTP screen that
+  // cannot receive a real SMS. Production payments remain available with
+  // DEMO_MODE=false and configured Razorpay credentials.
+  const useDemoCheckout = process.env.DEMO_MODE === 'true';
 
   const redis = getRedis();
   const idempKey = generateIdempotencyKey();
@@ -78,7 +83,7 @@ export const createPaymentOrder = asyncHandler(async (req, res) => {
     const platformFee = Math.round(order.amount * 0.02);
     const sellerAmount = order.amount - platformFee;
 
-    const razorpayOrder = razorpay ? await razorpay.orders.create({
+    const razorpayOrder = !useDemoCheckout ? await razorpay.orders.create({
       amount: order.amount * 100,
       currency: 'INR',
       receipt: `order_${orderId}`,
@@ -91,7 +96,7 @@ export const createPaymentOrder = asyncHandler(async (req, res) => {
     order.sellerAmount = sellerAmount;
     await order.save();
 
-    successResponse(res, 200, razorpay ? 'Payment order created.' : 'Demo payment is ready.', razorpay ? {
+    successResponse(res, 200, useDemoCheckout ? 'Demo payment is ready.' : 'Payment order created.', !useDemoCheckout ? {
       razorpayOrderId: razorpayOrder.id,
       amount: razorpayOrder.amount,
       currency: razorpayOrder.currency,

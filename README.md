@@ -193,7 +193,7 @@ npm run seed:demo
 | Seller | `seller@trusttrade.demo` | `TrustTradeSeller2026!` |
 | Admin | `admin@trusttrade.demo` | `TrustTradeAdmin2026!` |
 
-The seed command creates these verified accounts and two sample listings. The login screen also has one-click demo sign-in. With `DEMO_MODE=true` and Razorpay keys omitted, checkout offers a clearly labelled simulated payment; it never charges or transfers money. Set `DEMO_MODE=false` when you want actual Razorpay checkout. These credentials are intentionally public for a shared demo, so treat all data and admin actions in that environment as public test data.
+The seed command creates these verified accounts and two sample listings. The login screen also has one-click demo sign-in. With `DEMO_MODE=true`, checkout offers a clearly labelled simulated payment for every buyer, even when Razorpay keys are configured; it never charges or transfers money and does not require a gateway OTP. Set `DEMO_MODE=false` when you want actual Razorpay checkout. These credentials are intentionally public for a shared demo, so treat all data and admin actions in that environment as public test data.
 
 The wallet is an application ledger: this repository does not implement real Razorpay escrow custody, bank payouts, or Razorpay refunds. A real deployment must add and reconcile those money movement flows before representing wallet credits as cash that can be withdrawn.
 
@@ -268,7 +268,7 @@ VITE_SOCKET_URL=https://<render-service>.onrender.com
 VITE_GITHUB_OAUTH_ENABLED=false
 ```
 
-Keep `VITE_RAZORPAY_KEY_ID` unset for the public simulated checkout. The app uses credentialed cross-site cookies, so use the HTTPS production URLs on both hosts.
+Set `DEMO_MODE=true` on Render for public simulated checkout. The app uses credentialed cross-site cookies, so use the HTTPS production URLs on both hosts.
 
 After the API has connected to MongoDB, open the Render service Shell and run from its `server/` directory:
 
@@ -276,7 +276,7 @@ After the API has connected to MongoDB, open the Render service Shell and run fr
 npm run seed:demo
 ```
 
-This pre-seeds the three documented demo accounts and sample listings into the database used by the API. With `DEMO_MODE=true`, one-click demo sign-in can also create a missing demo account and seller sample listings on first use. With Razorpay keys omitted, checkout uses the no-charge simulator.
+This pre-seeds the three documented demo accounts and sample listings into the database used by the API. With `DEMO_MODE=true`, one-click demo sign-in can also create a missing demo account and seller sample listings on first use, and every buyer uses the no-charge simulator even if Razorpay test keys are present. Set `DEMO_MODE=false` only when you intend to test real Razorpay checkout.
 
 Google login remains visible on the login page. The backend needs `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `BACKEND_URL`, with the Google callback URL registered as `https://<render-service>.onrender.com/api/auth/google/callback`. GitHub login is hidden unless `VITE_GITHUB_OAUTH_ENABLED=true` and its provider keys and callback are configured. Cloudinary is needed for uploaded photos; listings can be created without photos. SMTP and Gemini are optional for the demo accounts and simulator.
 
